@@ -1,0 +1,186 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "net-probe report or field projection, v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "local": {
+      "type": "object",
+      "required": ["interfaces", "dns", "gateway", "defaultRoute", "routes"],
+      "properties": {
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "address", "cidr", "scope", "internal"],
+            "properties": {
+              "name": { "type": "string" },
+              "address": { "type": "string" },
+              "cidr": { "$ref": "#/definitions/text" },
+              "scope": { "type": "string" },
+              "internal": { "type": "boolean" }
+            }
+          }
+        },
+        "dns": { "$ref": "#/definitions/strings" },
+        "gateway": { "$ref": "#/definitions/text" },
+        "defaultRoute": {
+          "anyOf": [{ "$ref": "#/definitions/route" }, { "type": "null" }]
+        },
+        "routes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/route" }
+        }
+      }
+    },
+    "external": {
+      "type": "object",
+      "required": ["ip", "primary", "confirmedBy", "disagreements"],
+      "properties": {
+        "ip": { "$ref": "#/definitions/text" },
+        "primary": { "$ref": "#/definitions/text" },
+        "confirmedBy": { "$ref": "#/definitions/strings" },
+        "disagreements": { "$ref": "#/definitions/choices" }
+      }
+    },
+    "geo": { "$ref": "#/definitions/geo" },
+    "observations": { "$ref": "#/definitions/observations" },
+    "trace": {
+      "type": ["object", "null"],
+      "required": ["target", "targetResponded", "hops", "error"],
+      "properties": {
+        "target": { "type": "string" },
+        "targetResponded": { "type": ["boolean", "null"] },
+        "error": { "$ref": "#/definitions/text" },
+        "hops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ttl",
+              "responders",
+              "rttMs",
+              "sent",
+              "received",
+              "lastMs",
+              "minMs",
+              "maxMs",
+              "averageMs",
+              "jitterMs",
+              "lossPercent"
+            ],
+            "properties": {
+              "ttl": { "type": "integer", "minimum": 1 },
+              "responders": {
+                "type": "array",
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/definitions/geo" },
+                    {
+                      "type": "object",
+                      "required": ["observations"],
+                      "properties": {
+                        "observations": { "$ref": "#/definitions/observations" }
+                      }
+                    }
+                  ]
+                }
+              },
+              "rttMs": {
+                "type": "array",
+                "items": { "$ref": "#/definitions/number" }
+              },
+              "sent": { "$ref": "#/definitions/count" },
+              "received": { "$ref": "#/definitions/count" },
+              "lastMs": { "$ref": "#/definitions/number" },
+              "minMs": { "$ref": "#/definitions/number" },
+              "maxMs": { "$ref": "#/definitions/number" },
+              "jitterMs": { "$ref": "#/definitions/number" },
+              "averageMs": { "$ref": "#/definitions/number" },
+              "lossPercent": { "type": "number", "minimum": 0, "maximum": 100 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": { "type": ["string", "null"] },
+    "number": { "type": ["number", "null"] },
+    "count": { "type": ["integer", "null"], "minimum": 0 },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "route": {
+      "type": "object",
+      "required": ["interface", "gateway", "metric"],
+      "properties": {
+        "interface": { "$ref": "#/definitions/text" },
+        "gateway": { "$ref": "#/definitions/text" },
+        "metric": { "type": "number" }
+      }
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["value", "services"],
+        "properties": {
+          "value": { "anyOf": [{ "type": "number" }, { "type": "string" }] },
+          "services": { "$ref": "#/definitions/strings" }
+        }
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["service"],
+        "properties": {
+          "service": { "type": "string" },
+          "error": { "type": "string" },
+          "data": { "$ref": "#/definitions/evidence" }
+        },
+        "oneOf": [{ "required": ["data"] }, { "required": ["error"] }]
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["ip"],
+      "properties": {
+        "ip": { "$ref": "#/definitions/text" },
+        "country": { "$ref": "#/definitions/text" },
+        "region": { "$ref": "#/definitions/text" },
+        "city": { "$ref": "#/definitions/text" },
+        "asn": { "$ref": "#/definitions/text" },
+        "organization": { "$ref": "#/definitions/text" },
+        "latitude": { "$ref": "#/definitions/number" },
+        "longitude": { "$ref": "#/definitions/number" }
+      }
+    },
+    "geo": {
+      "allOf": [
+        { "$ref": "#/definitions/evidence" },
+        {
+          "type": "object",
+          "required": [
+            "country",
+            "region",
+            "city",
+            "asn",
+            "organization",
+            "latitude",
+            "longitude",
+            "disagreements"
+          ],
+          "properties": {
+            "disagreements": {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/definitions/choices" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
