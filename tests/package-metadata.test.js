@@ -37,17 +37,16 @@ function windowsSymlinkSkipReason() {
 const symlinkSkipReason = windowsSymlinkSkipReason();
 
 describe('publishable package metadata', () => {
-  it('uses the real link-foundation example package name', () => {
-    expect(packageJson.name).toBe('@link-foundation/example-package-name');
+  it('uses the net-probe package name', () => {
+    expect(packageJson.name).toBe('@link-foundation/net-probe');
     expect(packageJson.publishConfig).toEqual({ access: 'public' });
-    expect(lockJson.name).toBe('@link-foundation/example-package-name');
-    expect(lockJson.packages[''].name).toBe(
-      '@link-foundation/example-package-name'
-    );
+    expect(lockJson.name).toBe('@link-foundation/net-probe');
+    expect(lockJson.packages[''].name).toBe('@link-foundation/net-probe');
   });
 
   it('defines a globally installable CLI command', () => {
     expect(packageJson.bin).toEqual({
+      'net-probe': './bin/net-probe.js',
       'example-package-name': './bin/example-package-name.js',
     });
     expect(existsSync('bin/example-package-name.js')).toBe(true);

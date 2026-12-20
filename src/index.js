@@ -1,9 +1,4 @@
 /**
- * Example module entry point
- * Replace this with your actual implementation
- */
-
-/**
  * Example function that adds two numbers
  * @param {number} a - First number
  * @param {number} b - Second number
@@ -26,3 +21,17 @@ export const multiply = (a, b) => a * b;
  */
 export const delay = (ms) =>
   new Promise((resolve) => globalThis.setTimeout(resolve, ms));
+
+// Keep Node-specific network adapters out of browser-only example imports.
+const loadRuntime = (name) => import(/* @vite-ignore */ name);
+
+export async function gather(options) {
+  const probe = await loadRuntime('./probe.js');
+  return probe.gather(options);
+}
+export const probe = gather;
+
+export async function toLino(report) {
+  const { encode } = await loadRuntime('lino-objects-codec');
+  return encode({ obj: report });
+}
