@@ -38,6 +38,11 @@ export function parseTrace(output) {
       ttl: Number(match[1]),
       addresses,
       rttMs,
+      sent: rttMs.length,
+      received: received.length,
+      lastMs: received.at(-1) ?? null,
+      minMs: received.length ? Math.min(...received) : null,
+      maxMs: received.length ? Math.max(...received) : null,
       averageMs,
       jitterMs: jitter(received),
       lossPercent: Math.round(100 * (1 - received.length / rttMs.length)),
@@ -71,16 +76,36 @@ function traceCommand(platform, target) {
 function parseMtr(output) {
   return JSON.parse(output).report.hubs.map((hub) => {
     const ip = canonical(hub.host);
-    if (!Number.isInteger(hub.count) || !Number.isFinite(hub['Loss%'])) {
+    const loss = hub['Loss%'];
+    if (
+      !Number.isInteger(hub.count) ||
+      hub.count < 1 ||
+      !Number.isFinite(loss) ||
+      loss < 0 ||
+      loss > 100
+    ) {
       throw new Error('invalid mtr hop');
     }
+    // MTR can return zero timings for a silent hop. Zero is also a valid
+    // rounded measurement, so use the reply count to disambiguate.
+    const samples = (value) =>
+      Number.isInteger(value) && value >= 0 ? value : null;
+    const timing = (value) =>
+      ip && hub.Rcv !== 0 && loss < 100 && Number.isFinite(value) && value >= 0
+        ? value
+        : null;
     return {
       ttl: hub.count,
       addresses: ip ? [ip] : [],
       rttMs: [],
-      averageMs: ip ? (hub.Avg ?? null) : null,
-      jitterMs: ip ? (hub.Javg ?? null) : null,
-      lossPercent: hub['Loss%'],
+      sent: samples(hub.Snt),
+      received: samples(hub.Rcv),
+      lastMs: timing(hub.Last),
+      minMs: timing(hub.Best),
+      maxMs: timing(hub.Wrst),
+      averageMs: timing(hub.Avg),
+      jitterMs: timing(hub.Javg),
+      lossPercent: loss,
     };
   });
 }
@@ -101,7 +126,7 @@ async function measure(host, target, log) {
     try {
       const data = await run(
         'mtr',
-        ['-n', '-j', '-c', '3', '-m', '30', '-o', 'LSAM', target],
+        ['-n', '-j', '-c', '3', '-m', '30', '-o', 'LSRNBAWM', target],
         15000
       );
       return { hops: parseMtr(data) };
@@ -112,7 +137,7 @@ async function measure(host, target, log) {
 }
 
 export async function tracePath({ offline, target, host, log }, annotate) {
-  const base = { target, hops: [] };
+  const base = { target, targetResponded: null, hops: [] };
   if (offline) {
     return { ...base, error: 'offline' };
   }
@@ -134,5 +159,8 @@ export async function tracePath({ offline, target, host, log }, annotate) {
   }
   await Promise.all(Array.from({ length: 3 }, worker));
   log(`trace: ${hops.length} hops`);
-  return { target, hops, error: error ?? null };
+  const targetResponded = hops.some((hop) =>
+    hop.responders.some((responder) => responder.ip === target)
+  );
+  return { target, targetResponded, hops, error: error ?? null };
 }

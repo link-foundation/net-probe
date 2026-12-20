@@ -31,11 +31,16 @@ function localLines(local) {
 }
 
 function traceLines(trace) {
-  const lines = [`Trace  ${trace.target} ${trace.error || ''}`.trim()];
+  const status = trace.targetResponded === false ? 'target not observed' : '';
+  const lines = [`Trace  ${trace.target} ${trace.error || status}`.trim()];
   for (const hop of trace.hops) {
     const names = hop.responders.map((r) => `${r.ip} ${place(r)}`).join(' / ');
+    const range =
+      hop.minMs !== null && hop.maxMs !== null && hop.minMs !== hop.maxMs
+        ? ` (${hop.minMs}–${hop.maxMs})`
+        : '';
     lines.push(
-      `${hop.ttl}  ${names || '*'}  ${hop.averageMs ?? '—'} ms  ${hop.lossPercent}% loss`
+      `${hop.ttl}  ${names || '*'}  ${hop.averageMs ?? '—'}${range} ms  ${hop.lossPercent}% loss`
     );
   }
   return lines;

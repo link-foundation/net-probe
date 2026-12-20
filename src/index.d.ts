@@ -63,6 +63,11 @@ export interface Route {
 export interface Hop {
   ttl: number;
   rttMs: (number | null)[];
+  sent: number | null;
+  received: number | null;
+  lastMs: number | null;
+  minMs: number | null;
+  maxMs: number | null;
   averageMs: number | null;
   jitterMs: number | null;
   lossPercent: number;
@@ -91,7 +96,12 @@ export interface Report {
   };
   geo: Geo;
   observations: Observation[];
-  trace: { target: string; error: string | null; hops: Hop[] } | null;
+  trace: {
+    target: string;
+    targetResponded: boolean | null;
+    error: string | null;
+    hops: Hop[];
+  } | null;
 }
 type Field = Exclude<keyof Report, 'schemaVersion'>;
 export interface Options {

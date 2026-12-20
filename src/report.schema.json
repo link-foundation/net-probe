@@ -49,9 +49,10 @@
     "observations": { "$ref": "#/definitions/observations" },
     "trace": {
       "type": ["object", "null"],
-      "required": ["target", "hops", "error"],
+      "required": ["target", "targetResponded", "hops", "error"],
       "properties": {
         "target": { "type": "string" },
+        "targetResponded": { "type": ["boolean", "null"] },
         "error": { "$ref": "#/definitions/text" },
         "hops": {
           "type": "array",
@@ -61,6 +62,11 @@
               "ttl",
               "responders",
               "rttMs",
+              "sent",
+              "received",
+              "lastMs",
+              "minMs",
+              "maxMs",
               "averageMs",
               "jitterMs",
               "lossPercent"
@@ -86,6 +92,11 @@
                 "type": "array",
                 "items": { "$ref": "#/definitions/number" }
               },
+              "sent": { "$ref": "#/definitions/count" },
+              "received": { "$ref": "#/definitions/count" },
+              "lastMs": { "$ref": "#/definitions/number" },
+              "minMs": { "$ref": "#/definitions/number" },
+              "maxMs": { "$ref": "#/definitions/number" },
               "jitterMs": { "$ref": "#/definitions/number" },
               "averageMs": { "$ref": "#/definitions/number" },
               "lossPercent": { "type": "number", "minimum": 0, "maximum": 100 }
@@ -98,6 +109,7 @@
   "definitions": {
     "text": { "type": ["string", "null"] },
     "number": { "type": ["number", "null"] },
+    "count": { "type": ["integer", "null"], "minimum": 0 },
     "strings": { "type": "array", "items": { "type": "string" } },
     "route": {
       "type": "object",

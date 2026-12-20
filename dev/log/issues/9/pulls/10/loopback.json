@@ -1,0 +1,118 @@
+{
+  "traceroute4": {
+    "schemaVersion": 1,
+    "trace": {
+      "target": "127.0.0.1",
+      "targetResponded": true,
+      "hops": [
+        {
+          "ttl": 1,
+          "rttMs": [
+            0.393,
+            0.327,
+            0.312
+          ],
+          "sent": 3,
+          "received": 3,
+          "lastMs": 0.312,
+          "minMs": 0.312,
+          "maxMs": 0.393,
+          "averageMs": 0.344,
+          "jitterMs": 0.041,
+          "lossPercent": 0,
+          "responders": [
+            {
+              "ip": "127.0.0.1",
+              "disagreements": {},
+              "country": null,
+              "region": null,
+              "city": null,
+              "asn": null,
+              "organization": null,
+              "latitude": null,
+              "longitude": null,
+              "observations": []
+            }
+          ]
+        }
+      ],
+      "error": null
+    }
+  },
+  "traceroute6": {
+    "schemaVersion": 1,
+    "trace": {
+      "target": "::1",
+      "targetResponded": true,
+      "hops": [
+        {
+          "ttl": 1,
+          "rttMs": [
+            0.045,
+            0.003,
+            0.002
+          ],
+          "sent": 3,
+          "received": 3,
+          "lastMs": 0.002,
+          "minMs": 0.002,
+          "maxMs": 0.045,
+          "averageMs": 0.017,
+          "jitterMs": 0.021,
+          "lossPercent": 0,
+          "responders": [
+            {
+              "ip": "::1",
+              "disagreements": {},
+              "country": null,
+              "region": null,
+              "city": null,
+              "asn": null,
+              "organization": null,
+              "latitude": null,
+              "longitude": null,
+              "observations": []
+            }
+          ]
+        }
+      ],
+      "error": null
+    }
+  },
+  "mtr4": {
+    "schemaVersion": 1,
+    "trace": {
+      "target": "127.0.0.1",
+      "targetResponded": true,
+      "hops": [
+        {
+          "ttl": 1,
+          "rttMs": [],
+          "sent": 3,
+          "received": 3,
+          "lastMs": 0.071,
+          "minMs": 0.037,
+          "maxMs": 0.071,
+          "averageMs": 0.057,
+          "jitterMs": 0.02,
+          "lossPercent": 0,
+          "responders": [
+            {
+              "ip": "127.0.0.1",
+              "disagreements": {},
+              "country": null,
+              "region": null,
+              "city": null,
+              "asn": null,
+              "organization": null,
+              "latitude": null,
+              "longitude": null,
+              "observations": []
+            }
+          ]
+        }
+      ],
+      "error": null
+    }
+  }
+}

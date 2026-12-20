@@ -164,6 +164,7 @@ describe('net-probe', () => {
     const result = await gather({ host: isolated, offline: true, trace: true });
     check(result);
     assert.equal(result.trace.error, 'offline');
+    assert.equal(result.trace.targetResponded, null);
     assert.deepEqual(result.observations, []);
     for (const address of [
       '10.0.0.1',
@@ -180,6 +181,28 @@ describe('net-probe', () => {
 });
 
 describe('net-probe network adapters', () => {
+  it('validates captured traceroute and MTR loopback reports against v1', () => {
+    const captures = JSON.parse(
+      readFileSync('dev/log/issues/9/pulls/10/loopback.json', 'utf8')
+    );
+    for (const [tool, target] of [
+      ['traceroute4', '127.0.0.1'],
+      ['traceroute6', '::1'],
+      ['mtr4', '127.0.0.1'],
+    ]) {
+      const report = captures[tool];
+      check(report);
+      assert.equal(report.trace.target, target);
+      assert.equal(report.trace.targetResponded, true);
+      const [hop] = report.trace.hops;
+      assert.equal(hop.ttl, 1);
+      assert.equal(hop.responders[0].ip, target);
+      assert.equal(hop.sent, 3);
+      assert.equal(hop.received, 3);
+      assert.equal(hop.rttMs.length, tool === 'mtr4' ? 0 : 3);
+      assert.ok(hop.minMs <= hop.averageMs && hop.averageMs <= hop.maxMs);
+    }
+  });
   it('parses platform routes, metrics, and Linux fallback', () => {
     assert.equal(
       parseRoutes(
@@ -229,10 +252,19 @@ describe('net-probe network adapters', () => {
     assert.equal(calls[0].at(-1), ip);
     const hops = result.trace.hops;
     assert.equal(hops.length, 4);
+    assert.equal(result.trace.targetResponded, true);
     assert.equal(hops[0].responders[0].asn, null);
     assert.equal(hops[1].lossPercent, 100);
+    assert.equal(hops[1].received, 0);
+    assert.equal(hops[1].minMs, null);
+    assert.equal(hops[1].maxMs, null);
     assert.deepEqual(hops[1].responders, []);
     assert.equal(hops[2].responders.length, 2);
+    assert.equal(hops[2].sent, 3);
+    assert.equal(hops[2].received, 2);
+    assert.equal(hops[2].minMs, 2);
+    assert.equal(hops[2].maxMs, 3);
+    assert.equal(hops[2].lastMs, 3);
     assert.equal(hops[2].averageMs, 2.5);
     assert.equal(hops[2].jitterMs, 1);
     assert.equal(hops[2].responders[1].city, 'Sample');
@@ -242,14 +274,43 @@ describe('net-probe network adapters', () => {
       false
     );
   });
+});
+
+describe('net-probe MTR, Windows and provider controls', () => {
   it('uses numeric MTR aggregates if traceroute is unavailable', async () => {
-    const run = (tool) => {
+    const run = (tool, args) => {
       if (tool !== 'mtr') {
         throw new Error('ENOENT');
       }
+      assert.equal(args[args.indexOf('-o') + 1], 'LSRNBAWM');
       return JSON.stringify({
         report: {
-          hubs: [{ count: 1, host: ip, Avg: 5, Javg: 2, 'Loss%': 33.33 }],
+          hubs: [
+            {
+              count: 1,
+              host: ip,
+              Snt: 3,
+              Rcv: 2,
+              Last: 6,
+              Best: 4,
+              Avg: 5,
+              Wrst: 6,
+              Javg: 2,
+              'Loss%': 33.33,
+            },
+            {
+              count: 2,
+              host: '???',
+              Snt: 3,
+              Rcv: 0,
+              Last: 0,
+              Best: 0,
+              Avg: 0,
+              Wrst: 0,
+              Javg: 0,
+              'Loss%': 100,
+            },
+          ],
         },
       });
     };
@@ -257,9 +318,28 @@ describe('net-probe network adapters', () => {
       host: { ...host, run },
       trace: true,
       fields: ['trace'],
+      target: '8.8.8.8',
     });
     check(result);
-    const [hop] = result.trace.hops;
+    assert.equal(result.trace.targetResponded, false);
+    assert.match(formatReport(result), /target not observed/);
+    assert.match(formatReport(result), /5 \(4–6\) ms/);
+    const [hop, silent] = result.trace.hops;
+    assert.equal(hop.sent, 3);
+    assert.equal(hop.received, 2);
+    assert.equal(
+      validate({
+        ...result,
+        trace: { ...result.trace, hops: [{ ...hop, received: -1 }] },
+      }),
+      false
+    );
+    assert.equal(hop.lastMs, 6);
+    assert.equal(hop.minMs, 4);
+    assert.equal(hop.maxMs, 6);
+    assert.equal(silent.minMs, null);
+    assert.equal(silent.lastMs, null);
+    assert.equal(silent.maxMs, null);
     assert.equal(hop.jitterMs, 2);
     assert.equal(hop.lossPercent, 33.33);
     assert.equal(hop.responders[0].asn, 'AS64500');
