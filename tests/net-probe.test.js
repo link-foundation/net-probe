@@ -434,7 +434,27 @@ itUnless(sandboxed)(
       'examples/net-probe.lenv',
       '--trace'
     );
+    assert.equal(configured.status, 0, configured.stderr);
     assert.equal(JSON.parse(configured.stdout).trace.error, 'offline');
+    const dir = mkdtempSync(join(tmpdir(), 'probe-config-'));
+    try {
+      const path = join(dir, 'windows.lenv');
+      const missing = cli('--configuration', path);
+      assert.equal(missing.status, 1);
+      assert.equal(missing.stdout, '');
+      assert.match(missing.stderr, /configuration/);
+      writeFileSync(path, 'OFFLINE: true\r\nJSON: true\r\nFIELDS: local\r\n');
+      const windows = cli(
+        `--configuration=${path}`,
+        '--fields',
+        'trace',
+        '--trace'
+      );
+      assert.equal(windows.status, 0, windows.stderr);
+      assert.equal(JSON.parse(windows.stdout).trace.error, 'offline');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     const invalid = cli('--fields', 'missing');
     assert.equal(invalid.status, 1);
     assert.match(invalid.stderr, /unknown field/);

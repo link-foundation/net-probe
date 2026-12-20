@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
-import { makeConfig } from 'lino-arguments';
+import { parseArgs } from 'node:util';
+import { LinoEnv, makeConfig } from 'lino-arguments';
 import { gather, toLino } from '../src/index.js';
 import { formatReport } from '../src/format.js';
 
@@ -18,9 +19,39 @@ const usage = `Usage: net-probe [options]
   --configuration FILE Explicit Links Notation configuration
   --help, --version`;
 
+// lino-env preserves CR on Windows and treats read errors as empty files.
+// Load explicit settings once so a missing offline profile cannot go online.
+function profile(argv) {
+  const { tokens } = parseArgs({
+    args: argv.slice(2),
+    options: { configuration: { type: 'string', short: 'c' } },
+    strict: false,
+    tokens: true,
+  });
+  const files = tokens.filter((t) => t.name === 'configuration');
+  if (!files.length) {
+    return {};
+  }
+  const [file] = files;
+  if (files.length !== 1 || !file.value) {
+    throw new Error('expected one configuration file');
+  }
+  argv.splice(file.index + 2, file.inlineValue ? 1 : 2);
+  const settings = new LinoEnv(file.value).read();
+  if (!settings.keys().length) {
+    throw new Error('empty or unreadable configuration file');
+  }
+  return Object.fromEntries(
+    settings.keys().map((key) => [key, settings.get(key).replace(/\r$/, '')])
+  );
+}
+
 function parse() {
+  const argv = process.argv.slice();
+  const values = profile(argv);
   const config = makeConfig({
-    env: { values: {}, autoMap: true },
+    argv,
+    env: { values, autoMap: true },
     lenv: { enabled: false },
     yargs: ({ yargs }) =>
       yargs
