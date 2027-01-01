@@ -540,3 +540,79 @@ itUnless(sandboxed)(
     assert.match(invalid.stderr, /unknown field/);
   }
 );
+
+describe('net-probe independent path and address evidence', () => {
+  it('keeps canonical IPv6 ties separate and skips enrichment for external-only queries', async () => {
+    let lookups = 0;
+    const result = await gather({
+      host: {
+        ...host,
+        fetch: (url) =>
+          globalThis.Response.json({
+            ip: url.includes('ipify') ? '2606:4700:4700:0:0:0:0:1111' : ip,
+          }),
+        resolveTxt: () => {
+          lookups++;
+          return [];
+        },
+      },
+      fields: ['external'],
+      services: ['ipify', 'ipwho.is', 'cymru'],
+    });
+    check(result);
+    assert.equal(result.external.ip, '2606:4700:4700::1111');
+    assert.deepEqual(result.external.confirmedBy, ['ipify']);
+    assert.equal(result.external.disagreements.length, 2);
+    assert.equal(lookups, 0);
+  });
+
+  it('does not count an MTR destination label with zero replies as a response', async () => {
+    const result = await gather({
+      host: {
+        ...host,
+        run(tool) {
+          if (tool !== 'mtr') {
+            throw new Error('ENOENT');
+          }
+          return JSON.stringify({
+            report: {
+              hubs: [{ count: 1, host: ip, Snt: 3, Rcv: 0, 'Loss%': 100 }],
+            },
+          });
+        },
+      },
+      fields: ['trace'],
+      trace: true,
+      services: [],
+    });
+    check(result);
+    assert.equal(result.trace.targetResponded, false);
+    assert.deepEqual(result.trace.hops[0].responders, []);
+  });
+
+  it('preserves measured hops and error when a trace stops early', async () => {
+    const result = await gather({
+      host: {
+        ...host,
+        run() {
+          throw Object.assign(new Error('timeout'), {
+            stdout:
+              ' 1  10.0.0.1  10 ms 101 ms\n 2  * *\n 3  10.0.0.3  11 ms  10.0.0.4  111 ms\n',
+          });
+        },
+      },
+      fields: ['trace'],
+      trace: true,
+      services: [],
+    });
+    check(result);
+    assert.match(result.trace.error, /timeout/);
+    const [first, silent, last] = result.trace.hops;
+    assert.equal(first.averageMs, 55.5);
+    assert.equal(first.jitterMs, 91);
+    assert.equal(silent.lossPercent, 100);
+    assert.equal(last.averageMs, 61);
+    assert.equal(last.responders.length, 2);
+    assert.equal(result.trace.targetResponded, false);
+  });
+});

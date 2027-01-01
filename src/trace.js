@@ -96,7 +96,7 @@ function parseMtr(output) {
         : null;
     return {
       ttl: hub.count,
-      addresses: ip ? [ip] : [],
+      addresses: ip && hub.Rcv !== 0 && loss < 100 ? [ip] : [],
       rttMs: [],
       sent: samples(hub.Snt),
       received: samples(hub.Rcv),

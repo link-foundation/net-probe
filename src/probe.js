@@ -62,7 +62,10 @@ async function identity(options, collect, local) {
     (await local)?.interfaces.find((i) => !i.internal && isPublic(i.address))
       ?.address ||
     null;
-  if (ip) {
+  if (
+    ip &&
+    options.fields.some((field) => ['geo', 'observations'].includes(field))
+  ) {
     const additional = await collect(
       ip,
       observations.map((o) => o.service)
