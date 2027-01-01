@@ -27,7 +27,7 @@ Public 1.1.1.1 ipify, ipwho.is, ipapi.co
 Geo    Sample · ZZ · AS64500
 ```
 
-## Configuration
+## Snapshot configuration
 
 | Option                                              | Behavior                                                                                                                                                                                                                                                                          |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -44,6 +44,60 @@ Geo    Sample · ZZ · AS64500
 The first three services run concurrently. The most frequently reported public address wins, with ties broken in provider registration order. Each field is voted on separately using only observations for that address. An exclamation mark identifies competing values and their sources. IP geolocation is approximate. A plurality can be wrong, and independently selected fields may describe different places. The report retains the original normalized evidence. HTTP 429 responses trigger per-service cooldowns in the current process. Lookups are shared within a report. There is no persistent cache.
 
 The [JSON Schema](src/report.schema.json) describes v1 and its projections. A full report contains `local`, `external`, `geo`, `observations` and `trace`. Unavailable facts are null. A trace retains TTLs, RTT samples (null for timeouts), sent and received counts, last successful RTT, minimum, mean, maximum, jitter, loss and all responders with ASN and location fields. The text shows the mean and, when it varies, the range in parentheses. Traceroute jitter is the mean absolute change between successive replies. MTR supplies its own aggregate statistics and an empty sample array. `targetResponded` says whether the destination address appeared among responders. It is null when no hops were measured. Silent hops have no responders. Private addresses stay out of remote lookups. Missing binaries or interrupted traces appear in `trace.error`. Routers can rate-limit replies, so missing responses alone cannot prove forwarding loss.
+
+## Compare direct and VPN internet access
+
+Use this mode when a connection drops and you want to know whether the same destination still works outside the tunnel. It requires Python 3.9+ on PATH (`python3` on Linux/macOS, `python` on Windows) and two distinct interfaces. Use the OS names recognized by Python's `socket.if_nameindex()`. The example assumes `eth0` is the direct link and `tun0` is the VPN. The program cannot verify those roles.
+
+**The direct probe deliberately contacts the destination outside the VPN.** Use it only where your network policy permits that traffic. Both endpoints can observe their respective source addresses. The tool leaves routes and VPN settings alone. A kill switch or policy routing can block a path. There is no fallback to the default interface, DNS lookup, HTTP request, public IP lookup or geolocation request in this mode.
+
+```sh
+net-probe --monitor --direct eth0 --vpn tun0 --log-file access.lino
+net-probe --monitor --direct eth0 --vpn tun0 --target 1.1.1.1,8.8.8.8 --interval 10000 --count 6 --json
+```
+
+For each literal IP, both sockets connect concurrently on TCP port 443 and verify TLS against the IP using the local trust store. Choose endpoints with certificates covering their IPs. Up to four comma-separated targets run in order. The default is 1.1.1.1. Each path has a combined TCP and TLS deadline of 3000 ms (`--timeout`, 1–60000 ms). The next round starts after the last target plus `--interval` milliseconds (default 30000). Use Ctrl-C to finish the current pair and stop, or supply a positive `--count` of rounds. Snapshot flags such as `--offline`, `--fields` and `--trace` cannot be combined with monitoring. See the [example profile](examples/monitor.lenv).
+
+| Outcome               | What to investigate                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `both-up`             | Both verified handshakes worked. Compare times and check other targets if applications still fail.                  |
+| `vpn-only-failure`    | The direct handshake worked. Check the tunnel, VPN route, filtering and exit provider.                              |
+| `direct-only-failure` | The tunnel worked. Check direct routing, VPN kill switch, ISP path and destination policy.                          |
+| `both-failed`         | Check another independent target, the local link, gateway and ISP. A common destination failure can look identical. |
+| `inconclusive`        | At least one interface was missing or could not be bound. Check names, permissions and tunnel state.                |
+
+A TCP success followed by a TLS failure means the socket connected. Check certificate trust and endpoint compatibility. Use repeated results across targets to narrow the fault. No outcome proves which provider caused it. A VPN can depend on the same ISP link.
+
+Each [v1 measurement](src/measurement.schema.json) is appended to `net-probe.lino` or `--log-file FILE` before display. The file uses one Links Notation object per line (`decodeLine` from `lino-objects-codec`). `--json` streams newline-delimited JSON to stdout and `--lino` prints the log records. The file always contains Links Notation. Each row has a UTC start time, round number, target, current and previous status, interface names and indices, failure stage, timings and counters. Counters start fresh per process, path and target. Interface setup failures are excluded from attempts. Missing connections remain visible in the log. Use one writer per file and rotate between runs. Keep these logs private. A log or adapter launch error stops the command.
+
+Try a simulated VPN outage from the checkout without external traffic, then compare the success times and failure counts across the file.
+
+```sh
+node --import ./experiments/net-probe-fixture.mjs bin/net-probe.js --configuration examples/monitor.lenv --interval 1 --count 3 --log-file demo.lino
+node examples/monitor-summary.mjs demo.lino
+```
+
+JavaScript exposes an async iterator. Pass an `AbortSignal` to stop during the interval, or break out of the loop. Python exposes a generator with the same records.
+
+```js
+import { monitor } from '@link-foundation/net-probe';
+
+for await (const row of monitor({
+  direct: 'eth0',
+  vpn: 'tun0',
+  count: 3,
+  logFile: 'access.lino',
+})) {
+  console.log(row.timestamp, row.status);
+}
+```
+
+```python
+from src.net_probe import monitor
+
+for row in monitor(direct="eth0", vpn="tun0", count=3, log_file="access.lino"):
+    print(row["timestamp"], row["status"])
+```
 
 ## Library
 
@@ -141,7 +195,7 @@ While `package.json` is the source of truth for dependencies, the template suppo
 - **pnpm**: Uses `pnpm-lock.yaml`
 - **deno**: Uses `deno.json` for configuration
 
-Note: `package-lock.json` is not committed by default to allow any package manager.
+CI uses the committed npm and Deno lockfiles.
 
 ### Universal App Example
 
@@ -203,7 +257,7 @@ The GitHub Actions workflow (`.github/workflows/release.yml`) implements a fast-
 1. **Test compilation**: Syntax-checks all `.mjs` files with `node --check`
 2. **Lint, format & secrets scan**: ESLint, Prettier, jscpd, and [secretlint](https://github.com/secretlint/secretlint) for credential leak detection
 3. **File line limits**: Enforces the 1500-line limit on JavaScript (`.js`, `.mjs`, `.cjs`) and Markdown (`.md`) files plus `release.yml`
-4. **Changeset check**: Validates PR has exactly one changeset (added by that PR)
+4. **Changeset check**: Checks for an added changeset when required
 5. **Version check**: Blocks manual version changes in `package.json`
 6. **Documentation validation**: Checks required doc files (doc line limits are enforced by the file line limits check)
 
