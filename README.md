@@ -72,7 +72,7 @@ For each literal IP, both sockets connect concurrently on TCP port 443 and verif
 
 A TCP success followed by a TLS failure means the socket connected. Check certificate trust and endpoint compatibility. Use repeated results across targets to narrow the fault. No outcome proves which provider caused it. A VPN can depend on the same ISP link.
 
-Each [v1 measurement](src/measurement.schema.json) is appended to `net-probe.lino` or `--log-file FILE` before display. The file uses one Links Notation object per line (`decodeLine` from `lino-objects-codec`). `--json` streams newline-delimited JSON to stdout and `--lino` prints the log records. The file always contains Links Notation. Each row has a UTC start time, round number, target, current and previous status, interface names and indices, failure stage, timings and counters. Counters start fresh per process, path and target. Interface setup failures are excluded from attempts. Missing connections remain visible in the log. Use one writer per file and rotate between runs. Keep these logs private. A log or adapter launch error stops the command.
+Each [v1 measurement](src/measurement.schema.json) is appended to `net-probe.lino` or `--log-file FILE` before display. The file uses one Links Notation object per line (`decodeLine` from `lino-objects-codec`). `--json` streams newline-delimited JSON to stdout and `--lino` prints the log records. The file always contains Links Notation. Each row has a UTC start time, round number, target, current and previous status, interface names and indices, failure stage, timings and counters. Counters start fresh per process, path and target. Interface setup failures are excluded from attempts. Missing connections remain visible in the log. Use a readable, writable file with one writer and rotate between runs. On restart, the writer checks the last byte and inserts a line break if needed. This preserves complete rows but cannot reconstruct a truncated measurement. Keep these logs private. A log or adapter launch error stops the command.
 
 Try a simulated VPN outage from the checkout without external traffic, then compare the success times and failure counts across the file.
 
@@ -80,6 +80,8 @@ Try a simulated VPN outage from the checkout without external traffic, then comp
 node --import ./experiments/net-probe-fixture.mjs bin/net-probe.js --configuration examples/monitor.lenv --interval 1 --count 3 --log-file demo.lino
 node examples/monitor-summary.mjs demo.lino
 ```
+
+For each path the summary includes `failingSince` for an ongoing failure and `lastRecovery` for the last observed recovery. Its `elapsedMs` runs from the first failed sample to the next successful sample. The actual disruption can begin or end between checks. A missing interface, skipped sequence number, clock reversal or restart breaks the sequence.
 
 JavaScript exposes an async iterator. Pass an `AbortSignal` to stop during the interval, or break out of the loop. Python exposes a generator with the same records.
 

@@ -137,6 +137,16 @@ async function waitForRound(interval, signal) {
   }
 }
 
+async function needsSeparator(file) {
+  const { size } = await file.stat();
+  if (!size) {
+    return false;
+  }
+  const last = new Uint8Array(1);
+  await file.read(last, 0, 1, size - 1);
+  return last[0] !== 10;
+}
+
 export async function* monitor(input) {
   const options = {
     interval: 30000,
@@ -155,8 +165,10 @@ export async function* monitor(input) {
   if (signal?.aborted) {
     return;
   }
-  const file = await open(logFile, 'a', 0o600);
+  const file = await open(logFile, 'a+', 0o600);
   try {
+    // A copied log may have no final line break. Preserve all existing bytes.
+    let separator = (await needsSeparator(file)) ? '\n' : '';
     for (let sequence = 1; !signal?.aborted; sequence++) {
       for (const [index, target] of targets.entries()) {
         if (signal?.aborted) {
@@ -164,7 +176,8 @@ export async function* monitor(input) {
         }
         const result = await record(options, target, sequence, states[index]);
         const line = encodeLine({ obj: result });
-        await file.appendFile(`${line}\n`);
+        await file.appendFile(`${separator}${line}\n`);
+        separator = '';
         if (options.verbose) {
           (options.log || console.error)(
             `monitor ${sequence} ${target}: ${result.status} appended to ${logFile}`

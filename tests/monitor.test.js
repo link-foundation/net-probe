@@ -1,11 +1,11 @@
 import { describe, it } from 'test-anywhere';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Ajv from 'ajv';
-import { decodeLine } from 'lino-objects-codec';
+import { decodeLine, encodeLine } from 'lino-objects-codec';
 import { monitor } from '../src/index.js';
 import { formatMeasurement } from '../src/format.js';
 import { itUnless, sandboxed } from './helpers/skip.js';
@@ -123,6 +123,15 @@ describe('paired internet monitor', () => {
         validate({ ...samples[0], vpn: { ...tunnel, error: 'invalid' } }),
         false
       );
+    }));
+  it('keeps the last measurement separate on restart without a final newline', () =>
+    withLog(async (logFile) => {
+      const host = { run: () => JSON.stringify({ direct: ok, vpn: tunnel }) };
+      const options = { ...base, host, logFile };
+      const first = await collect(options);
+      writeFileSync(logFile, readFileSync(logFile, 'utf8').trimEnd());
+      const second = await collect(options);
+      assert.deepEqual(replay(logFile), [...first, ...second]);
     }));
   it('compares the same targets per round with independent histories', () =>
     withLog(async (logFile) => {
@@ -267,6 +276,48 @@ itUnless(sandboxed)(
     })
 );
 
+function summarize(logFile) {
+  const summary = spawnSync('node', ['examples/monitor-summary.mjs', logFile], {
+    encoding: 'utf8',
+  });
+  assert.equal(summary.status, 0, summary.stderr);
+  return JSON.parse(summary.stdout)[0];
+}
+
+itUnless(sandboxed)(
+  'does not infer continuous failure across a restart, a gap or a missing device',
+  () =>
+    withLog(async (logFile) => {
+      const events = [
+        timeout,
+        tunnel,
+        timeout,
+        missing,
+        tunnel,
+        timeout,
+        tunnel,
+        timeout,
+      ];
+      const host = {
+        run: () => JSON.stringify({ direct: ok, vpn: events.shift() }),
+      };
+      const rows = await collect({
+        ...base,
+        logFile,
+        host,
+        count: events.length,
+      });
+      const sequences = [1, 1, 2, 3, 4, 5, 7, 8];
+      const lines = rows.map((row, i) =>
+        encodeLine({ obj: { ...row, sequence: sequences[i] } })
+      );
+      writeFileSync(logFile, lines.join('\n'));
+      const { vpn } = summarize(logFile);
+      assert.equal(vpn.lastRecovery, null);
+      assert.equal(vpn.failingSince, rows.at(-1).timestamp);
+    })
+);
+
 itUnless(sandboxed)(
   'summarizes a synthetic VPN outage and recovery from the durable log',
   () =>
@@ -290,17 +341,20 @@ itUnless(sandboxed)(
       );
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /both-up\n.*vpn-only-failure\n.*both-up/);
-      const summary = spawnSync(
-        'node',
-        ['examples/monitor-summary.mjs', logFile],
-        { encoding: 'utf8' }
-      );
-      assert.equal(summary.status, 0, summary.stderr);
-      const [data] = JSON.parse(summary.stdout);
+      const data = summarize(logFile);
       assert.deepEqual(data.outcomes, { 'both-up': 2, 'vpn-only-failure': 1 });
       assert.equal(data.direct.meanMs, 20);
       assert.equal(data.vpn.meanMs, 33);
       assert.equal(data.vpn.attempts, 3);
       assert.equal(data.vpn.failures, 1);
+      const [, failure, recovery] = replay(logFile);
+      assert.deepEqual(data.vpn.lastRecovery, {
+        firstFailure: failure.timestamp,
+        firstSuccess: recovery.timestamp,
+        elapsedMs:
+          Date.parse(recovery.timestamp) - Date.parse(failure.timestamp),
+      });
+      assert.equal(data.direct.lastRecovery, null);
+      assert.equal(data.vpn.failingSince, null);
     })
 );

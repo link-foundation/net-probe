@@ -4,17 +4,37 @@ import { createInterface } from 'node:readline';
 import { decodeLine } from 'lino-objects-codec';
 
 function stats() {
-  return { attempts: 0, failures: 0, minMs: null, meanMs: null, maxMs: null };
+  return {
+    attempts: 0,
+    failures: 0,
+    minMs: null,
+    meanMs: null,
+    maxMs: null,
+    failingSince: null,
+    lastRecovery: null,
+  };
 }
 
-function update(summary, path) {
+function update(summary, path, timestamp, consecutive) {
+  if (!consecutive || path.stage === 'interface') {
+    summary.failingSince = null;
+  }
   if (path.stage === 'interface') {
     return;
   }
   summary.attempts++;
   if (path.stage !== 'ok') {
     summary.failures++;
+    summary.failingSince ??= timestamp;
     return;
+  }
+  if (summary.failingSince) {
+    summary.lastRecovery = {
+      firstFailure: summary.failingSince,
+      firstSuccess: timestamp,
+      elapsedMs: Date.parse(timestamp) - Date.parse(summary.failingSince),
+    };
+    summary.failingSince = null;
   }
   const time = path.connectMs + path.tlsMs;
   const mean = summary.meanMs ?? 0;
@@ -45,9 +65,12 @@ for await (const notation of createInterface({ input, crlfDelay: Infinity })) {
     });
   }
   const summary = summaries.get(key);
+  const consecutive =
+    row.sequence === summary.lastSequence + 1 && row.timestamp >= summary.last;
+  summary.lastSequence = row.sequence;
   summary.last = row.timestamp;
   summary.outcomes[row.status] = (summary.outcomes[row.status] ?? 0) + 1;
-  update(summary.direct, row.direct);
-  update(summary.vpn, row.vpn);
+  update(summary.direct, row.direct, row.timestamp, consecutive);
+  update(summary.vpn, row.vpn, row.timestamp, consecutive);
 }
 console.log(JSON.stringify([...summaries.values()], null, 2));
