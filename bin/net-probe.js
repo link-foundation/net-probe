@@ -10,7 +10,8 @@ import { formatReport, formatMeasurement } from '../src/format.js';
 const usage = `Usage: net-probe [options]
   --json | --lino      Machine-readable JSON or Links Notation
   --fields LIST        local,external,geo,observations,trace
-  --services LIST      ipify,ipwho.is,ipapi.co,cymru,geolite2 or ip-api.com (HTTP)
+  --services LIST      ipify,ipwho.is,ipapi.co,cymru,geolite2
+                       Optional: ip-api.com (HTTP), google-dns4, google-dns6 (DNS)
   --trace              Trace to 1.1.1.1 or --target IP
   --offline            Local only, no trace or remote lookups
   --ip IP              Look up a known address, skip discovery

@@ -509,6 +509,12 @@ itUnless(sandboxed)(
     check(report);
     assert.equal(report.trace.hops[1].responders[0].asn, 'AS64500');
     assert.equal(report.trace.hops[1].responders[0].country, 'ZZ');
+    const dns = cli('--json', '--services', 'google-dns4,google-dns6');
+    assert.equal(dns.status, 0, dns.stderr);
+    assert.deepEqual(
+      JSON.parse(dns.stdout).observations.map((o) => o.data.ip),
+      [ip, '2606:4700:4700::1111']
+    );
     const configured = cli(
       '--configuration',
       'examples/net-probe.lenv',
@@ -542,6 +548,58 @@ itUnless(sandboxed)(
 );
 
 describe('net-probe independent path and address evidence', () => {
+  it('checks both DNS egress families only on explicit selection', async () => {
+    const calls = [];
+    const resolver = async (name, signal, server) => {
+      calls.push([name, signal.aborted, server]);
+      return server === '216.239.32.10'
+        ? [['1.1.', '1.1']]
+        : [['2606:4700:4700::1111']];
+    };
+    const options = {
+      host: { ...host, resolveTxt: resolver },
+      fields: ['external', 'observations'],
+    };
+    const services = ['google-dns4', 'google-dns6'];
+    await gather({ ...options, fields: ['external'] });
+    await gather({ ...options, services, offline: true });
+    await gather({ ...options, services, ip });
+    assert.deepEqual(calls, []);
+    const report = await gather({
+      ...options,
+      services: ['ipify', ...services],
+    });
+    check(report);
+    assert.deepEqual(calls, [
+      ['o-o.myaddr.l.google.com', false, '216.239.32.10'],
+      ['o-o.myaddr.l.google.com', false, '2001:4860:4802:32::a'],
+    ]);
+    assert.deepEqual(report.external.confirmedBy, ['ipify', 'google-dns4']);
+    assert.equal(
+      report.external.disagreements[1].value,
+      '2606:4700:4700::1111'
+    );
+  });
+
+  it('isolates private, ambiguous and wrong-family DNS answers', async () => {
+    for (const answer of [
+      [['10.0.0.1']],
+      [[ip], ['8.8.8.8']],
+      [['2606:4700:4700::1111']],
+      [],
+    ]) {
+      const report = await gather({
+        host: { ...host, resolveTxt: async () => answer },
+        services: ['google-dns4', 'ipify'],
+      });
+      check(report);
+      assert.deepEqual(report.external.confirmedBy, ['ipify']);
+      assert.ok(
+        report.observations.find((o) => o.service === 'google-dns4').error
+      );
+    }
+  });
+
   it('keeps canonical IPv6 ties separate and skips enrichment for external-only queries', async () => {
     let lookups = 0;
     const result = await gather({

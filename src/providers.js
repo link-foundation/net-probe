@@ -55,10 +55,35 @@ export function cymruName(ip) {
   return `${[...hex].reverse().join('.')}.origin6.asn.cymru.com`;
 }
 
-async function txt(name, signal) {
+async function txt(name, signal, server) {
   const resolver = new Resolver({ timeout: 300, tries: 1 });
+  if (server) {
+    resolver.setServers([server]);
+  }
   signal.addEventListener('abort', () => resolver.cancel(), { once: true });
   return await resolver.resolveTxt(name);
+}
+
+// Query the authoritative server directly. A recursive resolver would report
+// its own egress address. Never change the process-wide DNS configuration.
+function dnsDiscovery(family, server) {
+  return {
+    name: `google-dns${family}`,
+    discover: true,
+    enabled: false,
+    async query({ resolveTxt, signal }) {
+      const records = await resolveTxt(
+        'o-o.myaddr.l.google.com',
+        signal,
+        server
+      );
+      const ip = records.length === 1 && canonical(records[0].join('').trim());
+      if (!ip || ip.includes(':') !== (family === 6)) {
+        throw new Error(`expected one IPv${family} DNS answer`);
+      }
+      return { ip };
+    },
+  };
 }
 
 export const providers = [
@@ -112,6 +137,8 @@ export const providers = [
     }),
     { enabled: false }
   ),
+  dnsDiscovery(4, '216.239.32.10'),
+  dnsDiscovery(6, '2001:4860:4802:32::a'),
   {
     name: 'cymru',
     lookup: true,

@@ -11,7 +11,17 @@ os.networkInterfaces = () => ({
 });
 dns.getServers = () => ['10.0.0.1'];
 promises.Resolver = class {
-  resolveTxt() {
+  setServers([server]) {
+    this.server = server;
+  }
+  resolveTxt(name) {
+    if (name === 'o-o.myaddr.l.google.com') {
+      const answer = {
+        '216.239.32.10': '1.1.1.1',
+        '2001:4860:4802:32::a': '2606:4700:4700::1111',
+      }[this.server];
+      return Promise.resolve([[answer]]);
+    }
     return Promise.resolve([['64500 | prefix | ZZ']]);
   }
 };
