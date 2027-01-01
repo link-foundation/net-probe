@@ -14,6 +14,8 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { discover } from '../.github/actions/artifact-transport/discover.mjs';
+import { collectArtifactFiles } from './artifact-files.mjs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,6 +39,42 @@ const archiver = sdkRequire('archiver');
 const { file } = require('archiver-utils');
 const root = await mkdtemp(join(tmpdir(), 'artifact-sdk-smoke-'));
 try {
+  const inputs = join(root, 'inputs');
+  const nested = join(inputs, 'nested');
+  await mkdir(nested, { recursive: true });
+  await writeFile(join(inputs, 'one.apk'), 'one');
+  await writeFile(join(nested, 'two.aab'), 'two');
+  await writeFile(join(nested, '.secret'), 'private');
+  await symlink('missing', join(inputs, 'broken'));
+  await symlink('one.apk', join(inputs, 'alias'));
+  await symlink('..', join(nested, 'loop'));
+  const search = (input) =>
+    collectArtifactFiles(
+      discover(input, {
+        followSymbolicLinks: true,
+        omitBrokenSymbolicLinks: true,
+        excludeHiddenFiles: true,
+      }),
+      input
+    );
+  for (const [pattern, expected] of [
+    [inputs, ['alias', 'nested/two.aab', 'one.apk']],
+    [`${inputs}\n${nested}`, ['alias', 'nested/two.aab', 'one.apk']],
+    [`${inputs}/**/*.apk\r\n${inputs}/**/*.aab`, ['nested/two.aab', 'one.apk']],
+    [`${inputs}\n!${inputs}/**/*.apk\n!${nested}`, ['alias']],
+  ]) {
+    const evidence = await search(pattern);
+    assert.equal(evidence.root, inputs);
+    assert.deepEqual(
+      evidence.files.sort(),
+      expected.map((name) => join(inputs, name)).sort()
+    );
+  }
+  await assert.rejects(
+    () => search(join(inputs, '*.absent')),
+    /missing or empty/
+  );
+  assert.throws(() => search('../outside'), /Invalid artifact pattern/);
   const source = join(root, 'source');
   const destination = join(root, 'destination');
   await mkdir(join(source, 'nested'), { recursive: true });
