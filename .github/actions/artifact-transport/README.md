@@ -3,7 +3,7 @@
 This action keeps the official `@actions/artifact` client for authentication,
 immutable artifact IDs, digests and transport. Scoped npm overrides pin the
 SDK's original `unzip-stream` 0.3.4 and replace `archiver-utils`' deprecated
-glob 10.5.0 with glob 14.0.3, which preserves the only API it uses,
+glob 10.5.0 with glob 15.0.21, which preserves the only API it uses,
 `glob.sync`.
 
 Downloads use the SDK's documented `skipDecompress` option and pass the digest
@@ -11,6 +11,21 @@ recorded at upload time as `expectedHash`, so the SDK still verifies every
 downloaded archive. `zip.js` 2.24.0 then extracts it. The SDK's own reader,
 unzip-stream, constructs deprecated `Buffer` instances; zip.js has no runtime
 dependencies and supports ZIP64 and streamed decompression.
+
+## File discovery
+
+GitHub lists no patched release for [the globEscape advisory](https://github.com/advisories/GHSA-2gwh-2hvc-7qgh).
+The older 0.4.0 client lacks hidden-file filtering. The discovery adapter uses
+minimatch directly and treats the working directory as a literal path.
+It supports the repository's directory, single file and multiline patterns,
+ordered exclusions, implicit descendants and file and directory links. It
+omits hidden entries, broken links and directory cycles. The archive probe
+checks the selected file names and common root before testing ZIP contents.
+
+For a one-off comparison with the previous client, pass the absolute path
+of an isolated @actions/glob 0.7.0 installation's lib/glob.js to
+`node experiments/artifact-discovery.mjs`. The comparison uses temporary
+local fixtures and does not install the old package in the action.
 
 ## Adapter inventory
 

@@ -56,11 +56,15 @@ describe('issue 262 repository regressions', () => {
     assert.doesNotMatch(loader, /unpkg\.com|\beval\s*\(|\bfetch\s*\(/);
     const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
     const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-    for (const name of ['command-stream', 'lino-arguments']) {
-      assert.match(manifest.devDependencies[name], /^\d+\.\d+\.\d+$/);
+    for (const [name, section] of [
+      ['command-stream', 'devDependencies'],
+      ['lino-arguments', 'dependencies'],
+    ]) {
+      assert.equal(lock.packages[''][section][name], manifest[section][name]);
+      assert.match(manifest[section][name], /^\d+\.\d+\.\d+$/);
       assert.equal(
         lock.packages[`node_modules/${name}`].version,
-        manifest.devDependencies[name]
+        manifest[section][name]
       );
       assert.match(lock.packages[`node_modules/${name}`].integrity, /^sha512-/);
     }

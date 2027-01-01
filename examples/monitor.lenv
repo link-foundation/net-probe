@@ -1,0 +1,7 @@
+MONITOR: true
+DIRECT: eth0
+VPN: tun0
+LOG_FILE: net-probe.lino
+INTERVAL: 30000
+TIMEOUT: 3000
+TARGET: 1.1.1.1

@@ -141,3 +141,6 @@ vite.config.ts.timestamp-*
 
 # jscpd reports
 reports/
+
+# Default local connectivity history
+/net-probe.lino

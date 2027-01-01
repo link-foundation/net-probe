@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { itUnless, sandboxed, noPosixShell } from './helpers/skip.js';
 
 const itShell = itUnless(sandboxed, noPosixShell);
-function probe(answer, mode = '', recovery = false) {
+function probe(answer, mode = '', recovery = false, commit = '') {
   const dir = mkdtempSync(join(tmpdir(), 'dependency-graph-'));
   try {
     writeFileSync(
       join(dir, 'gh'),
       `#!/usr/bin/env bash
 printf 'call\\n' >> "$CALLS"
+if [[ "$2" == */git/commits/head ]]; then echo "$COMMIT"; exit 0; fi
 if [[ "$RECOVERY" == 1 && -s "$CALLS" && $(wc -l < "$CALLS") -gt 1 ]]; then exit 0; fi
 if [[ "$ANSWER" == enabled ]]; then exit 0; fi
 printf '%s\\n' "$ANSWER" >&2
@@ -32,6 +33,9 @@ exit 1
           PATH: `${dir}:${process.env.PATH}`,
           REPO: 'owner/repo',
           ANSWER: answer,
+          GITHUB_EVENT_NAME: 'pull_request',
+          REQUIRE_GRAPH: commit ? '0' : '',
+          COMMIT: commit,
           RECOVERY: recovery ? '1' : '0',
           CALLS: calls,
           GITHUB_OUTPUT: output,
@@ -79,6 +83,23 @@ describe('dependency graph prerequisite', () => {
       expect(pr.output).toContain('state=unavailable');
     }
   });
+  itShell(
+    'allows a graph-only 403 in audited PRs with verified head access',
+    () => {
+      const denied = 'gh: Forbidden (HTTP 403)';
+      const pr = probe(denied, '', false, 'head');
+      expect(pr.status).toBe(0);
+      expect(pr.calls).toBe(2);
+      expect(pr.output).toContain('enabled=false\nstate=unavailable');
+      expect(pr.stdout).toContain('::warning::');
+      expect(pr.stdout).toContain('npm lock audits');
+      expect(probe(denied, '', false, 'wrong').status).toBe(1);
+      expect(probe(denied, '--require', false, 'head').status).toBe(1);
+      expect(probe('gh: Not Found (HTTP 404)', '', false, 'head').status).toBe(
+        1
+      );
+    }
+  );
   itShell(
     'retries ambiguous answers without diagnosing a disabled graph',
     () => {

@@ -77,6 +77,17 @@ the GitHub API could not confirm access. Check \"Dependency graph\" at $SETTINGS
 and verify that the workflow token has repository contents access. \
 Set DEPENDENCY_GRAPH_DEBUG=1 to print every answer."
 fi
+# The comparison endpoint can return a generic 403 on a repository with
+# readable commits. Verify the exact head separately before relying on the
+# mandatory npm lock audits in the PR workflow. Never infer "disabled".
+if [[ "$state" == unavailable && "$MODE" != --require &&
+      "${GITHUB_EVENT_NAME:-}" == pull_request && "${REQUIRE_GRAPH:-}" == 0 &&
+      "$response" == *"(HTTP 403)"* && "$verdict" != retry ]] &&
+   accessible="$(gh api "repos/$REPO/git/commits/$HEAD" --jq .sha)" &&
+   [[ "$accessible" == "$HEAD" ]]; then
+  echo "::warning::$message Commit access verified. Dependency review unavailable (HTTP 403). The npm lock audits remain required."
+  exit 0
+fi
 if [ "$state" != disabled ] || [ "$MODE" = "--require" ]; then
   echo "::error::$message"
   exit 1
