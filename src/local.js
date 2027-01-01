@@ -56,20 +56,28 @@ function route(gateway, device, metric = 0) {
   };
 }
 
+function windowsRoute(line) {
+  const columns = line.trim().split(/\s+/);
+  const [destination, mask, gateway, device, metric] = columns;
+  if (destination === '0.0.0.0' && mask === '0.0.0.0' && /^\d+$/.test(metric)) {
+    return route(gateway, device, metric);
+  }
+  const [index, cost, prefix, nextHop] = columns;
+  if (prefix === '::/0' && /^\d+$/.test(index) && /^\d+$/.test(cost)) {
+    return route(nextHop, index, cost);
+  }
+  return null;
+}
+
 export function parseRoutes(output, platform) {
   const routes = [];
   for (const line of output.trim().split('\n')) {
-    const [destination, mask, gateway, device, metric] = line
-      .trim()
-      .split(/\s+/);
-    if (
-      platform === 'win32' &&
-      destination === '0.0.0.0' &&
-      mask === '0.0.0.0' &&
-      /^\d+$/.test(metric)
-    ) {
-      routes.push(route(gateway, device, metric));
-    } else if (destination === 'default') {
+    if (platform === 'win32') {
+      const entry = windowsRoute(line);
+      if (entry) {
+        routes.push(entry);
+      }
+    } else if (/^\s*default\s/.test(line)) {
       routes.push(
         route(
           line.match(/\bvia\s+(\S+)/)?.[1],
@@ -115,6 +123,30 @@ export function procRoutes(text) {
     .sort((a, b) => a.metric - b.metric);
 }
 
+function procRoutes6(text) {
+  const routes = [];
+  for (const line of text.trim().split('\n')) {
+    const [network, prefix, , sourcePrefix, hex, metric, , , flags, device] =
+      line.trim().split(/\s+/);
+    const bits = parseInt(flags, 16);
+    if (
+      !/^0{32}$/.test(network) ||
+      prefix !== '00' ||
+      sourcePrefix !== '00' ||
+      !(bits & 1) ||
+      bits & 0x200 ||
+      !device ||
+      !/^[a-f0-9]{32}$/i.test(hex) ||
+      !/^[a-f0-9]+$/i.test(metric)
+    ) {
+      continue;
+    }
+    const gateway = /^0{32}$/.test(hex) ? null : hex.match(/.{4}/g).join(':');
+    routes.push(route(gateway, device, parseInt(metric, 16)));
+  }
+  return routes.sort((a, b) => a.metric - b.metric);
+}
+
 async function defaultRoutes(
   { platform = process.platform, run = command, read = readFile },
   log
@@ -127,25 +159,32 @@ async function defaultRoutes(
       return [];
     }
   };
-  if (platform === 'win32') {
-    return lookup('route', ['print', '-4']);
-  }
-  if (platform !== 'linux') {
-    return lookup('route', ['-n', 'get', 'default']);
-  }
-  const [v4, v6] = await Promise.all(
-    ['-4', '-6'].map((family) =>
-      lookup('ip', [family, 'route', 'show', 'default'])
-    )
-  );
-  if (!v4.length) {
-    try {
-      v4.push(...procRoutes(await read('/proc/net/route', 'utf8')));
-    } catch (error) {
-      log(`procfs: ${error.code}`);
+  const familyRoutes = async (family) => {
+    if (platform === 'win32') {
+      return lookup('route', ['print', family]);
     }
-  }
-  return [...v4, ...v6];
+    if (platform !== 'linux') {
+      return lookup('route', [
+        '-n',
+        'get',
+        ...(family === '-6' ? ['-inet6'] : []),
+        'default',
+      ]);
+    }
+    const routes = await lookup('ip', [family, 'route', 'show', 'default']);
+    if (routes.length) {
+      return routes;
+    }
+    try {
+      return family === '-6'
+        ? procRoutes6(await read('/proc/net/ipv6_route', 'utf8'))
+        : procRoutes(await read('/proc/net/route', 'utf8'));
+    } catch (error) {
+      log(`procfs ${family}: ${error.code}`);
+      return [];
+    }
+  };
+  return (await Promise.all(['-4', '-6'].map(familyRoutes))).flat();
 }
 
 export async function localStack(host, log) {

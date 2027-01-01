@@ -38,7 +38,11 @@ childProcess.execFile = (file, args, options, done) => {
     done(null, JSON.stringify({ direct, vpn }));
   } else if (file.startsWith('trace')) {
     done(null, ' 1  10.0.0.1  1 ms * *\n 2  1.1.1.1  4 ms 5 ms 6 ms\n');
-  } else if (file === 'route') {
+  } else if (
+    file === 'route' &&
+    !args.includes('-6') &&
+    !args.includes('-inet6')
+  ) {
     done(
       null,
       process.platform === 'win32'
@@ -51,7 +55,9 @@ childProcess.execFile = (file, args, options, done) => {
 };
 const readFile = fs.readFile;
 fs.readFile = (file, ...args) =>
-  file === '/proc/net/route' ? Promise.resolve('') : readFile(file, ...args);
+  ['/proc/net/route', '/proc/net/ipv6_route'].includes(file)
+    ? Promise.resolve('')
+    : readFile(file, ...args);
 syncBuiltinESMExports();
 globalThis.fetch = () =>
   Promise.resolve(

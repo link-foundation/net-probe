@@ -616,3 +616,67 @@ describe('net-probe independent path and address evidence', () => {
     assert.equal(result.trace.targetResponded, false);
   });
 });
+
+describe('dual-stack defaults and silent trace labels', () => {
+  for (const platform of ['win32', 'darwin', 'linux']) {
+    it(`retains an IPv6-only default route on ${platform}`, async () => {
+      const zero = '0'.repeat(32);
+      const gateway = 'fe800000000000000000000000000001';
+      const report = await gather({
+        host: {
+          ...host,
+          platform,
+          run(tool, args) {
+            if (platform === 'win32' && args.includes('-6')) {
+              return '  5  200 ::/0 fe80::2\n  7  15 ::/0 fe80::1\n  1  1 ::1/128 On-link';
+            }
+            if (platform === 'darwin' && args.includes('-inet6')) {
+              return 'gateway: fe80::1%en0\ninterface: en0';
+            }
+            return '';
+          },
+          read(file) {
+            return file === '/proc/net/ipv6_route'
+              ? [
+                  `${zero} 00 ${zero} 00 ${zero} ffffffff 0 0 00200200 lo`,
+                  `${zero} 00 ${zero} 00 ${gateway} 0000000f 0 0 00000003 eth0`,
+                ].join('\n')
+              : '';
+          },
+        },
+        offline: true,
+        fields: ['local'],
+      });
+      check(report);
+      const { gateway: via, defaultRoute, routes } = report.local;
+      assert.equal(via, platform === 'darwin' ? 'fe80::1%en0' : 'fe80::1');
+      assert.equal(
+        defaultRoute.interface,
+        { win32: '7', darwin: 'en0', linux: 'eth0' }[platform]
+      );
+      assert.equal(defaultRoute.metric, platform === 'darwin' ? 0 : 15);
+      assert.equal(routes.length, platform === 'win32' ? 2 : 1);
+    });
+  }
+
+  it('avoids lookups and destination success for a labeled all-timeout hop', async () => {
+    let calls = 0;
+    const report = await gather({
+      host: {
+        ...host,
+        run: () => ' 1  * * *  1.1.1.1',
+        resolveTxt: () => {
+          calls++;
+          return [];
+        },
+      },
+      services: ['cymru'],
+      fields: ['trace'],
+      trace: true,
+    });
+    check(report);
+    assert.equal(report.trace.targetResponded, false);
+    assert.deepEqual(report.trace.hops[0].responders, []);
+    assert.equal(calls, 0);
+  });
+});

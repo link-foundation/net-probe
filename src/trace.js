@@ -36,7 +36,7 @@ export function parseTrace(output) {
       : null;
     hops.push({
       ttl: Number(match[1]),
-      addresses,
+      addresses: received.length ? addresses : [],
       rttMs,
       sent: rttMs.length,
       received: received.length,
