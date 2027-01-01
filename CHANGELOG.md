@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.0.0
+
+### Major Changes
+
+- Syntax-check every tracked JavaScript file and scan shipped examples with CodeQL. Record pinned npm and Deno install-script decisions, install native fixture dependencies in every runtime test leg, and remove the artifact, desktop and Pages dependency deprecations with tested compatibility adapters instead of warning suppressions.
+
+  Make CI survive GitHub infrastructure failures:
+  - Retry transient failures to create a Pages deployment, without deploying one commit twice.
+  - Recheck links weekly, and scope the lychee cache to the UTC day.
+  - Report every npm advisory, and fail the weekly run on fixable moderate ones.
+  - Pin the artifact SDK's glob past GHSA-3g3m-2fjr-6pw4.
+  - Name jobs that never got a hosted runner in every status gate, and rerun such runs automatically, at most twice.
+
+  Run repository-wide workflow audits on all relevant inputs, report unavailable tests with explicit reasons, and exercise fixture coverage under parallel Deno testing. Give npm propagation a 25.5-minute verification window, keep runtime-owned lockfiles quiet, validate lock/config/install-script policies, and avoid duplicate publish output.
+
+  Require the reusable JavaScript-first gate's boolean `rust-template-applied`
+  input. Apply or update the Rust CI/CD template and all gate dependencies together,
+  then pass `true`; `false` skips the prerequisite and downstream Rust jobs.
+  Standalone JavaScript CI remains independent. Existing gate callers must add the
+  new input when updating to this version.
+
+  Report Docker Hub upload-session cancellation separately from the write verdict, and only skip CI for placeholder changes proven empty or generator-marked by raw Git records against the tested merge tree.
+
+  Add the net-probe CLI, JavaScript API, Python adapter and versioned reports for local, public IP, offline and route diagnostics. Optionally cross-check IPv4 and IPv6 egress with DNS. Compare direct and VPN access continuously with a Links Notation history and summarize observed recovery times.
+
+  Bind GitHub Pages deployment retries to the requested upload so a rebuild of the same commit can deploy its own artifact and recover safely from a lost creation response.
+
+  Preserve complete CI evidence for default-branch updates and pull requests, block releases until their source audit passes, and improve template diagnostics for dependency settings, CodeQL, publishing, and broken links.
+
+  Harden CI evidence scanning, syntax triggers, tool verification and cache writes. Reject oversized npm tarballs before publishing and stop retrying permanent E413 refusals.
+
+  Retry transient release push failures without changing validated code; attest release metadata and publication recovery, repair preview container tooling, update vulnerable transitive dependencies, and reject incomplete audit, link, and CodeQL evidence.
+
+  Pin Changesets release formatting to Prettier and validate versioning on pull requests without publishing credentials. Reject unchanged moves of pending changesets while accepting new replacement fragments, and check both paths of code moves.
+
+  Harden CI installs, security evidence, cache ownership and recovery of staged releases.
+
+  Fix secrets-scan ordering, optional workflow directories, reproducible release dependency loading, Windows Git hook installation and shell line endings, and transient Web Archive lookup handling.
+
+  Make release, preview, security and workflow checks report failures accurately;
+  preserve complete release notes; upgrade supported tooling and audited locks;
+  bound fixture process trees; and add a working opt-in JavaScript-first prerequisite
+  for mixed-language pipelines with immutable tested revisions.
+
+  Require complete release and security evidence, retry transient artifact transport failures, preserve lockfile dependency graphs during versioning, and keep archived examples outside maintained checks and release metadata.
+
+  Make version and changeset validation fail on unavailable Git comparisons, verify npm trusted publishing with a package-specific OIDC exchange, repair release badge detection and commit quoting, and recover missing GitHub releases without another version bump. Correct process survivor reporting, remove a busy-looping test fixture, pin CI scanners and hosted runner images, and exclude experimental and example code from CodeQL.
+
+  Cancel superseded read-only checks on main while preserving serialized writers, reject Husky installation errors with stale hook configuration, and retry checksum-verified lychee downloads without weakening broken-link checks.
+
+  Retry transient HTTP link failures with bounded backoff and authenticated GitHub contents fallback, and pin the Bun CI runtime to the supported 1.x line. Refresh vulnerable development dependencies so pipeline security checks can pass.
+
+  Check ESLint warnings across changed files, preserve CI budget annotations, bound networked CI installs, and check npm lockfiles against current registry deprecation metadata. Update Secretlint and the artifact transport dependency lock.
+
 ## 0.11.31
 
 ### Patch Changes
