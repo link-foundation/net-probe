@@ -15,8 +15,28 @@ promises.Resolver = class {
     return Promise.resolve([['64500 | prefix | ZZ']]);
   }
 };
+let round = 0;
 childProcess.execFile = (file, args, options, done) => {
-  if (file.startsWith('trace')) {
+  if (file.startsWith('python')) {
+    const direct = {
+      index: 1,
+      stage: 'ok',
+      connectMs: 8,
+      tlsMs: 12,
+      error: null,
+    };
+    const vpn =
+      ++round === 2
+        ? {
+            index: 2,
+            stage: 'connect',
+            connectMs: null,
+            tlsMs: null,
+            error: 'timeout',
+          }
+        : { ...direct, index: 2, connectMs: 21 };
+    done(null, JSON.stringify({ direct, vpn }));
+  } else if (file.startsWith('trace')) {
     done(null, ' 1  10.0.0.1  1 ms * *\n 2  1.1.1.1  4 ms 5 ms 6 ms\n');
   } else if (file === 'route') {
     done(

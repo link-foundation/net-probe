@@ -21,7 +21,8 @@
       "types": "./src/index.d.ts",
       "import": "./src/index.js"
     },
-    "./schema": "./src/report.schema.json"
+    "./schema": "./src/report.schema.json",
+    "./measurement-schema": "./src/measurement.schema.json"
   },
   "scripts": {
     "test": "node --test --test-timeout=30000 tests/*.test.js",

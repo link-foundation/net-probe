@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { LinoEnv, makeConfig } from 'lino-arguments';
-import { gather, toLino } from '../src/index.js';
-import { formatReport } from '../src/format.js';
+import { encodeLine } from 'lino-objects-codec';
+import { gather, monitor, toLino } from '../src/index.js';
+import { formatReport, formatMeasurement } from '../src/format.js';
 
 const usage = `Usage: net-probe [options]
   --json | --lino      Machine-readable JSON or Links Notation
@@ -15,6 +16,13 @@ const usage = `Usage: net-probe [options]
   --ip IP              Look up a known address, skip discovery
   --mmdb FILE          Local GeoLite2 City/Country/ASN database (repeatable)
   --timeout MS         Per-provider deadline (default 1100)
+  --monitor            Compare direct and VPN access continuously (Python 3)
+  --direct NAME        Non-tunnel interface for --monitor
+  --vpn NAME           Tunnel interface for --monitor
+  --log-file FILE      Append paired measurements (default net-probe.lino)
+  --interval MS        Delay between rounds (default 30000)
+  --count N            Stop after N rounds (default until interrupted)
+  Monitor uses TLS on port 443, --target IP[,IP...] and --timeout MS (3000)
   --verbose            Diagnostics on stderr
   --configuration FILE Explicit Links Notation configuration
   --help, --version`;
@@ -64,6 +72,7 @@ function parse() {
         })
         .parserConfiguration({ 'boolean-negation': false })
         .boolean([
+          'monitor',
           'json',
           'lino',
           'offline',
@@ -74,10 +83,31 @@ function parse() {
         ])
         .alias('help', 'h')
         .alias('version', 'v')
-        .string(['fields', 'services', 'ip', 'target', 'mmdb'])
+        .string([
+          'fields',
+          'services',
+          'ip',
+          'target',
+          'mmdb',
+          'direct',
+          'vpn',
+          'log-file',
+        ])
         .array('mmdb')
-        .number('timeout')
-        .requiresArg(['fields', 'services', 'ip', 'target', 'timeout', 'mmdb'])
+        .number(['timeout', 'interval', 'count'])
+        .requiresArg([
+          'fields',
+          'services',
+          'ip',
+          'target',
+          'timeout',
+          'mmdb',
+          'direct',
+          'vpn',
+          'log-file',
+          'count',
+          'interval',
+        ])
         .conflicts('json', 'lino'),
   });
   for (const key of ['fields', 'services']) {
@@ -85,7 +115,42 @@ function parse() {
       config[key] = config[key].split(',').map((s) => s.trim());
     }
   }
+  const monitorKeys = ['direct', 'vpn', 'interval', 'count', 'logFile'];
+  if (!config.monitor && monitorKeys.some((key) => config[key] !== undefined)) {
+    throw new Error('monitor options require --monitor');
+  }
+  if (
+    config.monitor &&
+    ['trace', 'ip', 'mmdb', 'services', 'fields'].some(
+      (key) => config[key] !== undefined
+    )
+  ) {
+    throw new Error('monitor cannot be combined with snapshot options');
+  }
   return config;
+}
+
+async function stream(options) {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  try {
+    for await (const sample of monitor({
+      ...options,
+      signal: controller.signal,
+    })) {
+      const output = options.json
+        ? JSON.stringify(sample)
+        : options.lino
+          ? encodeLine({ obj: sample })
+          : formatMeasurement(sample);
+      console.log(output);
+    }
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+  }
 }
 
 async function main() {
@@ -98,6 +163,9 @@ async function main() {
       readFileSync(new URL('../package.json', import.meta.url), 'utf8')
     ).version;
   }
+  if (options.monitor) {
+    return stream(options);
+  }
   const report = await gather(options);
   if (options.json) {
     return JSON.stringify(report);
@@ -109,7 +177,11 @@ async function main() {
 }
 
 main()
-  .then((output) => console.log(output))
+  .then((output) => {
+    if (output !== undefined) {
+      console.log(output);
+    }
+  })
   .catch((error) => {
     console.error(`net-probe: ${error.message}`);
     process.exitCode = 1;

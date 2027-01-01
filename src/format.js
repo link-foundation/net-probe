@@ -82,3 +82,9 @@ export function formatReport({ local, external, geo, observations, trace }) {
   }
   return lines.join('\n') || 'No observations';
 }
+
+export function formatMeasurement({ timestamp, target, direct, vpn, status }) {
+  const path = (p) =>
+    `${p.interface} ${p.error ? `${p.stage}/${p.error}` : `${p.connectMs}ms TCP + ${p.tlsMs}ms TLS`} (${p.failures}/${p.attempts} failed)`;
+  return `${timestamp} ${target}  direct ${path(direct)}  VPN ${path(vpn)}  ${status}`;
+}

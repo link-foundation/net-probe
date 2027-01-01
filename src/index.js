@@ -35,3 +35,8 @@ export async function toLino(report) {
   const { encode } = await loadRuntime('lino-objects-codec');
   return encode({ obj: report });
 }
+
+export async function* monitor(options) {
+  const runtime = await loadRuntime('./monitor.js');
+  yield* runtime.monitor(options);
+}

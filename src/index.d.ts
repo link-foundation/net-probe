@@ -124,3 +124,46 @@ export declare function gather(
 export declare function gather(options: Options): Promise<Projection>;
 export declare const probe: typeof gather;
 export declare function toLino(report: Projection): Promise<string>;
+
+export interface MonitorOptions {
+  direct: string;
+  vpn: string;
+  logFile?: string;
+  interval?: number;
+  count?: number;
+  target?: string;
+  timeout?: number;
+  signal?: AbortSignal;
+  verbose?: boolean;
+  log?: (message: string) => void;
+}
+export interface PathMeasurement {
+  interface: string;
+  index: number | null;
+  stage: 'interface' | 'connect' | 'tls' | 'ok';
+  connectMs: number | null;
+  tlsMs: number | null;
+  error: string | null;
+  attempts: number;
+  failures: number;
+}
+export type PathStatus =
+  | 'both-up'
+  | 'direct-only-failure'
+  | 'vpn-only-failure'
+  | 'both-failed'
+  | 'inconclusive';
+export interface Measurement {
+  schemaVersion: 1;
+  sequence: number;
+  timestamp: string;
+  target: string;
+  timeoutMs: number;
+  direct: PathMeasurement;
+  vpn: PathMeasurement;
+  status: PathStatus;
+  previousStatus: PathStatus | null;
+}
+export declare function monitor(
+  options: MonitorOptions
+): AsyncGenerator<Measurement, void>;
