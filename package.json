@@ -1,6 +1,6 @@
 {
   "name": "@link-foundation/net-probe",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "Local network, public IP, geolocation consensus and route diagnostics",
   "type": "module",
   "main": "src/index.js",

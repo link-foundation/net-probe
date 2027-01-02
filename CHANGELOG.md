@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0
+
+### Major Changes
+
+- cad31d8: Update network data readers and serialization dependencies. Require Node.js 24.15 or newer for the updated toolchain.
+
 ## 1.0.1
 
 ### Patch Changes
