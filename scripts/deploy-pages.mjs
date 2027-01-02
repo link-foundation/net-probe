@@ -9,9 +9,8 @@
  *   retried a bounded number of times with a growing delay.
  * - A permanent refusal (any other 4xx) fails on the first attempt, with the
  *   status and the GitHub request ID.
- * - Before every retry the deployment of this artifact is looked up. A lost
- *   response may hide a deployment that was created; it is adopted unless it
- *   already failed, so a retry can recover the same artifact's deployment.
+ * - Under the repository writer lock, recover active deployments after a
+ *   lost response. A completed deployment may belong to an earlier build.
  * - The deployment is polled until a final state, and cancelled on timeout,
  *   on too many polling errors, or when the job is cancelled.
  *
@@ -21,7 +20,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
+import { URL, pathToFileURL } from 'node:url';
 import { HttpError, describe, githubApi, isTransient } from './github-api.mjs';
 
 export { HttpError, describe, githubApi, isTransient };
@@ -66,14 +65,14 @@ export function oidcToken({ env = process.env, fetchImpl = fetch } = {}) {
   };
 }
 
-/**
- * The deployment of `buildVersion` a retry adopts so that it does not create
- * another one: any that exists and has not reached a failed state.
- */
+// Status is keyed by commit and does not identify the uploaded artifact.
+// Only queued or running work can be attributed to the current writer.
 async function existingDeployment(request, base, buildVersion) {
   try {
     const found = await request('GET', `${base}/deployments/${buildVersion}`);
-    return found?.status && !FAILED[found.status]
+    return ['deployment_queued', 'deployment_in_progress'].includes(
+      found?.status
+    )
       ? { ...found, id: buildVersion }
       : null;
   } catch (error) {
@@ -112,6 +111,14 @@ async function createWithRetry(options) {
     try {
       return await createDeployment(options, attempt);
     } catch (error) {
+      // An HTTP body or JSON.parse error can echo the OIDC token. Redact
+      // both before logging or retaining the error as a cause.
+      if (error instanceof HttpError) {
+        error.body = undefined;
+      } else if (error instanceof SyntaxError) {
+        error.message = 'Invalid JSON while creating the Pages deployment.';
+        error.stack = undefined;
+      }
       if (!isTransient(error) || attempt >= attempts) {
         throw new Error(
           `Creating the Pages deployment failed after ${attempt} attempt(s): ${describe(error)}`,
@@ -224,19 +231,11 @@ export async function deployPages({
   onCreated = () => {},
 }) {
   validate({ artifactId, sourceSha, repository });
-  const uploadId = Number(artifactId);
-  // Pages status responses have no artifact ID. Bind the version used for
-  // creation and retry lookup to this upload, even when a rebuild shares its SHA.
-  const buildVersion = createHash('sha256')
-    .update(
-      JSON.stringify([repository.toLowerCase(), String(uploadId), sourceSha])
-    )
-    .digest('hex');
   const options = {
     request,
     getIdToken,
-    artifactId: uploadId,
-    buildVersion,
+    artifactId: Number(artifactId),
+    buildVersion: sourceSha,
     attempts,
     retryDelayMs,
     pollIntervalMs,
@@ -249,7 +248,7 @@ export async function deployPages({
   };
   const deployment = await createWithRetry(options);
   const id =
-    deployment.id || deployment.status_url?.split('/').pop() || buildVersion;
+    deployment.id || deployment.status_url?.split('/').pop() || sourceSha;
   onCreated(id);
   const pageUrl =
     deployment.page_url ||
@@ -268,7 +267,61 @@ export function annotation(error) {
   return `::error title=Pages deployment failed::${text}`;
 }
 
+function validateChecksum(value) {
+  if (!/^[0-9a-f]{64}$/.test(value)) {
+    throw new Error('Missing or invalid uploaded index.html SHA-256 checksum.');
+  }
+}
+
+/** Allow bounded time for Pages caches to serve this upload's index. */
+export async function verifySite(
+  pageUrl,
+  expected,
+  fetchImpl = fetch,
+  sleep = delay
+) {
+  validateChecksum(expected);
+  const url = new URL('index.html', pageUrl.replace(/\/?$/, '/'));
+  let lastResult;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    if (attempt > 1) {
+      if (process.env.PAGES_VERBOSE === '1') {
+        console.log(`[pages] Retrying index verification after ${lastResult}.`);
+      }
+      await sleep(5000);
+    }
+    url.searchParams.set('verify', `${expected}-${attempt}`);
+    try {
+      const response = await fetchImpl(url, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        lastResult = `HTTP ${response.status}`;
+        continue;
+      }
+      const digest = createHash('sha256')
+        .update(new Uint8Array(await response.arrayBuffer()))
+        .digest('hex');
+      if (digest === expected) {
+        return;
+      }
+      lastResult = `SHA-256 ${digest}`;
+    } catch (error) {
+      if (!isTransient(error)) {
+        throw error;
+      }
+      lastResult = describe(error);
+    }
+  }
+  throw new Error(
+    `Could not verify live Pages index.html against SHA-256 ${expected} (last result: ${lastResult}).`
+  );
+}
+
 export async function main(env = process.env) {
+  validateChecksum(env.INDEX_SHA256);
   const request = githubApi({
     token: env.GITHUB_TOKEN,
     apiUrl: env.GITHUB_API_URL || undefined,
@@ -295,6 +348,8 @@ export async function main(env = process.env) {
     },
   });
   pending = null;
+  await verifySite(pageUrl, env.INDEX_SHA256);
+  console.log(`Verified live Pages index.html (SHA-256 ${env.INDEX_SHA256}).`);
   if (env.GITHUB_OUTPUT) {
     appendFileSync(env.GITHUB_OUTPUT, `page_url=${pageUrl}\n`);
   }

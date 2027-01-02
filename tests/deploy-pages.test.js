@@ -2,7 +2,7 @@
  * The Pages deployment script, driven by a scripted Pages API: no case waits
  * or reaches GitHub. actions/deploy-pages@v5 created the deployment with one
  * request and failed the job on a single HTTP 500; the script retries
- * transient failures and can recover a deployment by its artifact version.
+ * transient failures and can recover an active deployment by its source SHA.
  */
 import { describe, expect, it } from 'test-anywhere';
 
@@ -13,15 +13,12 @@ import {
   githubApi,
   HttpError,
   isTransient,
+  main,
   oidcToken,
+  verifySite,
 } from '../scripts/deploy-pages.mjs';
 
-const SHA = 'abc123';
-// SHA-256 of ["owner/site","42","abc123"] and the corresponding artifact 41 key.
-const version =
-  '3b5540032552f071eba541f22d09084811ca35d5336890624e578594211038a9';
-const previousVersion =
-  '41b5972b55bbff928a5a3897fb924995bdac49844286c5e431bce810e7dc453d';
+const SHA = '38a9fa406accc91ede1eb25b1ebe56b46a009d89';
 const base = '/repos/owner/site/pages';
 const http = (status, text = '', requestId = undefined) =>
   new HttpError(status, text, {
@@ -84,34 +81,43 @@ describe('deploy-pages: creating the deployment', () => {
   it('retries a failed creation without adopting an older artifact from the same commit', async () => {
     const { request, bodies, calls, posts } = api({
       [`POST ${base}/deployments`]: [
+        { ...created, id: 6 },
         http(500, 'Internal Server Error'),
         created,
       ],
-      // A legacy source-SHA lookup would find artifact 41 here.
+      [`GET ${base}/deployments/6`]: [{ status: 'succeed' }],
+      // The retry lookup still reports artifact 41's terminal status.
       [`GET ${base}/deployments/${SHA}`]: [{ status: 'succeed' }],
-      [`GET ${base}/deployments/${previousVersion}`]: [{ status: 'succeed' }],
       [`GET ${base}/deployments/7`]: [
         { status: 'deployment_queued' },
         { status: 'succeed' },
       ],
+    });
+    expect((await run(request, { artifactId: '41' }).promise).id).toBe(6);
+    expect(bodies[0]).toEqual({
+      artifact_id: 41,
+      pages_build_version: SHA,
+      oidc_token: 'oidc',
     });
     const { promise, sleeps } = run(request);
     expect(await promise).toEqual({
       id: 7,
       pageUrl: 'https://owner.github.io/site/',
     });
-    expect(posts()).toBe(2);
-    expect(calls.slice(0, 3)).toEqual([
+    expect(posts()).toBe(3);
+    expect(calls.slice(0, 5)).toEqual([
       `POST ${base}/deployments`,
-      `GET ${base}/deployments/${version}`,
+      `GET ${base}/deployments/6`,
+      `POST ${base}/deployments`,
+      `GET ${base}/deployments/${SHA}`,
       `POST ${base}/deployments`,
     ]);
-    expect(bodies[0]).toEqual({
+    expect(bodies[2]).toEqual({
       artifact_id: 42,
-      pages_build_version: version,
+      pages_build_version: SHA,
       oidc_token: 'oidc',
     });
-    expect(bodies[2]).toEqual(bodies[0]);
+    expect(bodies[4]).toEqual(bodies[2]);
     expect(sleeps[0]).toBe(10000);
   });
 
@@ -158,40 +164,42 @@ describe('deploy-pages: creating the deployment', () => {
     expect(sleeps).toEqual([10000, 20000]);
   });
 
-  it('adopts a deployment whose creation response was lost', async () => {
-    const { request, calls, bodies, posts } = api({
-      [`POST ${base}/deployments`]: [new TypeError('fetch failed')],
-      [`GET ${base}/deployments/${SHA}`]: [{ status: 'succeed' }],
-      [`GET ${base}/deployments/${version}`]: [
-        { status: 'deployment_in_progress' },
-        { status: 'succeed' },
-      ],
-      [`GET ${base}`]: [{ html_url: 'https://owner.github.io/site/' }],
+  for (const status of ['deployment_queued', 'deployment_in_progress']) {
+    it(`adopts a lost creation response only while active (${status})`, async () => {
+      const { request, calls, bodies, posts } = api({
+        [`POST ${base}/deployments`]: [new TypeError('fetch failed')],
+        [`GET ${base}/deployments/${SHA}`]: [{ status }, { status: 'succeed' }],
+        [`GET ${base}`]: [{ html_url: 'https://owner.github.io/site/' }],
+      });
+      const ids = [];
+      const { promise, logs } = run(request, {
+        onCreated: (id) => ids.push(id),
+      });
+      expect(await promise).toEqual({
+        id: SHA,
+        pageUrl: 'https://owner.github.io/site/',
+      });
+      expect(posts()).toBe(1);
+      expect(bodies[0].artifact_id).toBe(42);
+      expect(calls[1]).toBe(
+        `GET ${base}/deployments/${bodies[0].pages_build_version}`
+      );
+      expect(ids).toEqual([SHA]);
+      expect(logs.some((line) => line.startsWith('Adopted'))).toBe(true);
     });
-    const ids = [];
-    const { promise, logs } = run(request, { onCreated: (id) => ids.push(id) });
-    expect(await promise).toEqual({
-      id: version,
-      pageUrl: 'https://owner.github.io/site/',
-    });
-    expect(posts()).toBe(1);
-    expect(bodies[0].artifact_id).toBe(42);
-    expect(calls[1]).toBe(
-      `GET ${base}/deployments/${bodies[0].pages_build_version}`
-    );
-    expect(ids).toEqual([version]);
-    expect(logs.some((line) => line.startsWith('Adopted'))).toBe(true);
-  });
+  }
 
-  it('creates a new deployment when the earlier one for this artifact failed', async () => {
-    const { request, posts } = api({
-      [`POST ${base}/deployments`]: [http(502), created],
-      [`GET ${base}/deployments/${version}`]: [{ status: 'deployment_failed' }],
-      [`GET ${base}/deployments/7`]: [{ status: 'succeed' }],
+  for (const status of ['deployment_failed', 'unknown']) {
+    it(`creates a new deployment after status ${status}`, async () => {
+      const { request, posts } = api({
+        [`POST ${base}/deployments`]: [http(502), created],
+        [`GET ${base}/deployments/${SHA}`]: [{ status }],
+        [`GET ${base}/deployments/7`]: [{ status: 'succeed' }],
+      });
+      expect((await run(request).promise).id).toBe(7);
+      expect(posts()).toBe(2);
     });
-    expect((await run(request).promise).id).toBe(7);
-    expect(posts()).toBe(2);
-  });
+  }
 
   it('refuses an artifact ID that cannot be sent as an exact integer', async () => {
     const { request, calls } = api({});
@@ -211,6 +219,40 @@ describe('deploy-pages: creating the deployment', () => {
       expect(error.message).toContain('Missing Pages artifact ID');
       expect(calls).toEqual([]);
     }
+  });
+});
+
+describe('deploy-pages: creation error redaction', () => {
+  it('redacts echoed OIDC data from retries, failures and their causes', async () => {
+    const failure = (status) =>
+      Object.assign(http(status, 'Error', 'R1'), {
+        body: '{"oidc_token":"private-value"}',
+      });
+    const { request } = api({
+      [`POST ${base}/deployments`]: [failure(503), failure(404)],
+    });
+    const { promise, logs } = run(request);
+    const error = await rejection(promise);
+    expect(logs.join(' ')).toContain('HTTP 503');
+    expect(annotation(error)).toContain('HTTP 404');
+    for (const text of [
+      logs.join(' '),
+      annotation(error),
+      explain(error.cause),
+    ]) {
+      expect(text).toContain('request ID R1');
+      expect(text).not.toContain('private-value');
+    }
+  });
+
+  it('does not include response fragments from a JSON parse failure', async () => {
+    const request = githubApi({
+      token: 't',
+      fetchImpl: async () => new globalThis.Response('private-value'),
+    });
+    const error = await rejection(run(request).promise);
+    expect(annotation(error)).toContain('Invalid JSON');
+    expect(annotation(error)).not.toContain('private-value');
   });
 });
 
@@ -280,6 +322,64 @@ describe('deploy-pages: waiting for the deployment', () => {
     const ids = [];
     await run(request, { onCreated: (id) => ids.push(id) }).promise;
     expect(ids).toEqual([7]);
+  });
+});
+
+describe('deploy-pages: live index verification', () => {
+  // SHA-256 of the bytes "new index", without a trailing newline.
+  const checksum =
+    '0c0421c620e34e2037dd1248dd2ebfac090653def5d0c4f6512c279832bb7d29';
+
+  it('requires the checksum before attempting deployment', async () => {
+    for (const value of [undefined, '', SHA, 'x'.repeat(64)]) {
+      const error = await rejection(main({ INDEX_SHA256: value }));
+      expect(error.message).toContain('index.html SHA-256');
+    }
+  });
+
+  it('retries network errors, unpublished and stale content until the uploaded bytes match', async () => {
+    const urls = [];
+    const sleeps = [];
+    const fetchImpl = async (url, init) => {
+      expect(init.cache).toBe('no-store');
+      expect(init.headers).toBe(undefined);
+      expect(url.pathname).toBe('/site/index.html');
+      urls.push(url.href);
+      if (urls.length === 1) {
+        throw new TypeError('fetch failed');
+      }
+      if (urls.length === 2) {
+        return new globalThis.Response('new index', { status: 404 });
+      }
+      return new globalThis.Response(
+        urls.length === 3 ? 'old index' : 'new index'
+      );
+    };
+    await verifySite(
+      'https://owner.github.io/site',
+      checksum,
+      fetchImpl,
+      (ms) => sleeps.push(ms)
+    );
+    expect(new Set(urls).size).toBe(4);
+    expect(sleeps).toEqual([5000, 5000, 5000]);
+  });
+
+  it('fails closed when the live index keeps serving a previous build', async () => {
+    let attempts = 0;
+    const error = await rejection(
+      verifySite(
+        created.page_url,
+        checksum,
+        async () => {
+          attempts++;
+          return new globalThis.Response('old index');
+        },
+        async () => {}
+      )
+    );
+    expect(attempts).toBe(6);
+    expect(error.message).toContain(checksum);
   });
 });
 

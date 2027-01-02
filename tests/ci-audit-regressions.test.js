@@ -224,3 +224,25 @@ describe('JavaScript syntax gate', () => {
     }
   );
 });
+
+it('passes the uploaded index checksum to the serialized Pages writer', () => {
+  const { jobs } = parse(readText('.github/workflows/example-app.yml'));
+  const build = jobs['web-build'];
+  const deploy = jobs['pages-deploy'];
+  const upload = build.steps.find((step) => step.id === 'pages-artifact');
+  const index = build.steps.find((step) => step.id === 'index');
+  assert.ok(index.run.includes(`sha256sum ${upload.with.path}/index.html`));
+  assert.equal(
+    build.outputs['index-sha256'],
+    '${{ steps.index.outputs.sha256 }}'
+  );
+  assert.equal(
+    deploy.steps.find((step) => step.id === 'deployment').env.INDEX_SHA256,
+    '${{ needs.web-build.outputs.index-sha256 }}'
+  );
+  assert.equal(
+    deploy.concurrency.group,
+    'main-writer-${{ github.repository }}-main'
+  );
+  assert.equal(deploy.concurrency['cancel-in-progress'], false);
+});
