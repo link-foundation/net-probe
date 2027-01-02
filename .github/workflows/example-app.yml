@@ -75,6 +75,7 @@ jobs:
     # The deploy job publishes exactly the artifact this run uploaded.
     outputs:
       pages-artifact-id: ${{ steps.pages-artifact.outputs.artifact-id }}
+      index-sha256: ${{ steps.index.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,6 +96,12 @@ jobs:
         env:
           GITHUB_PAGES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           VITE_REPOSITORY_URL: https://github.com/${{ github.repository }}
+
+      - name: Checksum the Pages index
+        id: index
+        run: |
+          digest=$(sha256sum examples/universal-app/dist/index.html)
+          echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Upload web build artifact
         uses: ./.github/actions/artifact-transport
@@ -172,14 +179,14 @@ jobs:
 
       # The REST protocol of actions/deploy-pages@v5, which sends one
       # creation request and fails the job on a single transient HTTP 500.
-      # The script retries 429/5xx/network failures of that request, adopts a
-      # deployment of the requested artifact whose response was lost, fails
-      # permanent 4xx at once and cancels what it abandons.
+      # Recover only active work under the writer lock. A rebuild can share
+      # a commit with an earlier success, so also check the live index.
       - name: Deploy Pages artifact
         id: deployment
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ needs.web-build.outputs.pages-artifact-id }}
+          INDEX_SHA256: ${{ needs.web-build.outputs.index-sha256 }}
         run: node --throw-deprecation scripts/deploy-pages.mjs
 
   desktop-package:
