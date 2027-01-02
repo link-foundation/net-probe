@@ -30,11 +30,11 @@ classify() {
   local status="$1" response="$2"
   if [ "$status" = 0 ]; then
     echo enabled
-  elif printf '%s' "$response" | grep -Eqi 'rate limit|\(HTTP (429|5[0-9][0-9])\)|unexpected end of JSON input|connection reset|timed? out'; then
+  elif grep -Eqi 'rate limit|\(HTTP (429|5[0-9][0-9])\)|unexpected end of JSON input|connection reset|timed? out' <<<"$response"; then
     echo retry
-  elif printf '%s' "$response" | grep -Eqi 'dependency graph (is|has been) (disabled|not enabled)'; then
+  elif grep -Eqi 'dependency graph (is|has been) (disabled|not enabled)' <<<"$response"; then
     echo disabled
-  elif printf '%s' "$response" | grep -Eq '\(HTTP 4[0-9][0-9]\)'; then
+  elif grep -Eq '\(HTTP 4[0-9][0-9]\)' <<<"$response"; then
     echo unavailable
   else
     echo retry

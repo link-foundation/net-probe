@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 3,
+  "collectedAt": "2027-01-02T09:35:15.594Z",
+  "issueNumber": 15,
+  "prNumber": "16",
+  "branchName": "issue-15-ecfd8a65f286",
+  "tool": "codex",
+  "sessionId": "01a2d43d-f5a2-74e0-9581-1bfaaf3a4cd1",
+  "rawCommand": "/home/box/.nvm/versions/node/v26.15.1/bin/node /home/box/.bun/install/global/node_modules/@link-assistant/hive-mind/src/cli/solve.mjs https://github.com/link-foundation/net-probe/issues/15 --development-log --deep-analysis --auto-merge --update-all-dependencies --think medium --attach-logs --verbose --no-tool-check --disable-report-issue --language en",
+  "developmentLogDirectory": "./dev/log/issues/15/pulls/16",
+  "caseStudyDirectory": "./docs/case-studies/issue-15",
+  "artifacts": {
+    "solveLog": "./dev/log/issues/15/pulls/16/sessions/01a2d43d-f5a2-74e0-9581-1bfaaf3a4cd1/solve.log",
+    "solveLogRange": {
+      "startByte": 0,
+      "endByte": 880513
+    },
+    "sessionFiles": [
+      "./dev/log/issues/15/pulls/16/sessions/01a2d43d-f5a2-74e0-9581-1bfaaf3a4cd1/codex-01a2d43d-f5a2-74e0-9581-1bfaaf3a4cd1.jsonl"
+    ]
+  }
+}

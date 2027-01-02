@@ -62,7 +62,7 @@ jobs:
       docs-changed: ${{ steps.changes.outputs.docs-changed }}
       any-code-changed: ${{ steps.changes.outputs.any-code-changed }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -91,14 +91,14 @@ jobs:
       !cancelled() &&
       (github.event_name != 'pull_request' || needs.detect-changes.outputs.js-changed == 'true')
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - name: Check tracked JavaScript syntax
@@ -120,7 +120,7 @@ jobs:
       needs.detect-changes.outputs.docs-changed == 'true' ||
       needs.detect-changes.outputs.any-code-changed == 'true')
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -149,7 +149,7 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -176,15 +176,15 @@ jobs:
     needs: [detect-changes]
     if: github.event_name == 'pull_request' && needs.detect-changes.outputs.any-code-changed == 'true'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - uses: ./.github/actions/root-cache
@@ -231,7 +231,7 @@ jobs:
         needs.detect-changes.outputs.any-code-changed == 'true'
       )
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           # For PRs, fetch enough history to merge with base branch
           fetch-depth: 0
@@ -244,13 +244,13 @@ jobs:
         run: bash scripts/simulate-fresh-merge.sh
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - name: Check for secrets
-        run: bash scripts/run-with-budget-warning.sh 150 "Secretlint scan" npx --yes -p secretlint@14.0.0 node scripts/check-secrets.mjs
+        run: bash scripts/run-with-budget-warning.sh 150 "Secretlint scan" npx --yes -p secretlint@15.5.0 node scripts/check-secrets.mjs
 
       - uses: ./.github/actions/root-cache
         id: root-cache
@@ -339,7 +339,7 @@ jobs:
         os: [ubuntu-24.04, macos-15, windows-2025]
         runtime: [node, bun, deno]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           # For PRs, fetch enough history to merge with base branch
           fetch-depth: 0
@@ -353,13 +353,13 @@ jobs:
         run: bash scripts/simulate-fresh-merge.sh
 
       # Every runtime leg also exercises native Node fixtures (Changesets,
-      # pipeline scripts and the Pages adapter), so each leg pins Node 24 and
+      # pipeline scripts and the Pages adapter), so each leg pins Node 26 and
       # installs the owning locks explicitly instead of relying on packages
       # another runtime happened to resolve.
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - uses: ./.github/actions/root-cache
@@ -380,7 +380,7 @@ jobs:
         if: matrix.runtime == 'bun'
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: '1.x'
+          bun-version: '1.5.0'
 
       - name: Run tests (Bun)
         if: matrix.runtime == 'bun'
@@ -396,7 +396,7 @@ jobs:
         if: matrix.runtime == 'deno'
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
-          deno-version: v2.x
+          deno-version: v2.9.10
 
       # Resolve Deno's own frozen module graph before the timed suite, as npm
       # ci does for the other runtimes. --no-run executes no test assertions,
@@ -440,7 +440,7 @@ jobs:
       DOCKER_CONTEXT: ${{ vars.DOCKER_CONTEXT }}
       DOCKERFILE: ${{ vars.DOCKERFILE }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -459,7 +459,7 @@ jobs:
         # exhausted step budget fails the step, while an exhausted job cap
         # only cancels the job.
         timeout-minutes: 20
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@v7.4.0
         with:
           context: ${{ steps.docker_config.outputs.context }}
           file: ${{ steps.docker_config.outputs.dockerfile }}
@@ -485,7 +485,7 @@ jobs:
       !cancelled() &&
       (github.event_name == 'push' || needs.detect-changes.outputs.docs-changed == 'true')
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -523,7 +523,7 @@ jobs:
       # finding.
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -592,15 +592,15 @@ jobs:
       # `git push origin main` to publish the version bump, which needs the
       # token wired into the remote. Every other checkout in this
       # repository sets persist-credentials: false.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: true
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
@@ -741,15 +741,15 @@ jobs:
       # commit to main, which needs the token wired into the remote.
       # Every other checkout in this repository sets
       # persist-credentials: false.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: true
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
@@ -845,7 +845,7 @@ jobs:
       DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
       RELEASE_VERSION: ${{ needs.release.outputs.published_version || needs.instant-release.outputs.published_version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -884,7 +884,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -931,7 +931,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -939,7 +939,7 @@ jobs:
         uses: ./.github/actions/setup-buildx-resilient
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+        uses: docker/login-action@v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -1011,7 +1011,7 @@ jobs:
     steps:
       # peter-evans/create-pull-request receives the dedicated token directly;
       # dependency installation does not need a credential in .git/config.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -1026,9 +1026,9 @@ jobs:
           fi
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - uses: ./.github/actions/root-cache
@@ -1051,7 +1051,7 @@ jobs:
           echo "Formatted changeset files"
 
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        uses: peter-evans/create-pull-request@9f65713476493cc4f5e5936bffc153e912e103d6 # v8.1.6
         with:
           # The built-in token suppresses pull_request workflows; use the same
           # dedicated automation actor as the release fallback (issue #192).
@@ -1112,14 +1112,14 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - name: Fail the run when a required job was cancelled or failed
