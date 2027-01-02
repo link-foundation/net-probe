@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+### Patch Changes
+
+- 8bcee4d: Deploy the example app with the source commit SHA and verify the live Pages index against the uploaded build.
+
 ## 1.0.0
 
 ### Major Changes
