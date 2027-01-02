@@ -21,6 +21,7 @@ permissions:
   contents: read
 
 env:
+  RUST_VERSION: '1.101.0'
   GIT_CONFIG_COUNT: '1'
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
@@ -52,7 +53,8 @@ jobs:
           persist-credentials: false
       - name: Run check
         run: |
-          rustc --crate-type lib --emit metadata examples/javascript-first/generated/lib.rs -o /tmp/example.rmeta
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustc +"$RUST_VERSION" --crate-type lib --emit metadata examples/javascript-first/generated/lib.rs -o /tmp/example.rmeta
 
   rust-build:
     name: Rust build
@@ -70,7 +72,8 @@ jobs:
           persist-credentials: false
       - name: Run build
         run: |
-          rustc --crate-type lib examples/javascript-first/generated/lib.rs -o /tmp/libexample.rlib
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustc +"$RUST_VERSION" --crate-type lib examples/javascript-first/generated/lib.rs -o /tmp/libexample.rlib
 
   rust-test:
     name: Rust test
@@ -88,7 +91,8 @@ jobs:
           persist-credentials: false
       - name: Run test
         run: |
-          rustc --test examples/javascript-first/generated/lib.rs -o /tmp/example-tests
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustc +"$RUST_VERSION" --test examples/javascript-first/generated/lib.rs -o /tmp/example-tests
           /tmp/example-tests
 
   rust-package:

@@ -85,6 +85,7 @@ describe('JavaScript-first prerequisite and real mixed-language caller', () => {
     expect(caller).toContain(
       'uses: ./.github/workflows/javascript-first-gate.yml'
     );
+    expect(caller).toContain("RUST_VERSION: '1.101.0'");
     for (const name of [
       'check',
       'build',
@@ -96,6 +97,10 @@ describe('JavaScript-first prerequisite and real mixed-language caller', () => {
       const job = caller
         .split(`\n  rust-${name}:\n`)[1]
         .split(/\n {2}[\w-]+:\n/)[0];
+      if (['check', 'build', 'test'].includes(name)) {
+        expect(job).toContain('rustup toolchain install "$RUST_VERSION"');
+        expect(job).toContain('rustc +"$RUST_VERSION"');
+      }
       expect(job).toContain('needs: [javascript-first]');
       expect(job).toContain("if: needs.javascript-first.result == 'success'");
       expect(job).toContain(

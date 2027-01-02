@@ -41,6 +41,7 @@ permissions:
 # Provide Git config to actions/checkout itself; checkout runs git init before
 # any workflow step can configure Git.
 env:
+  PYTHON_VERSION: '3.15.3'
   GIT_CONFIG_COUNT: '1'
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
@@ -85,6 +86,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        id: python
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
       - name: Check standalone shell scripts and hooks
         run: |
           python3 -m venv "$RUNNER_TEMP/shellcheck-venv"
@@ -161,8 +166,13 @@ jobs:
       # to high severity *and* high confidence keeps that enforcement without
       # importing the noise. Measured: after the digest pins below it reports
       # nothing, and stays silent until someone reintroduces a mutable image.
+      - uses: actions/setup-python@v7.1.0
+        id: python
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
       - name: Audit for pedantic-only high-severity findings
         env:
+          PIPX_DEFAULT_PYTHON: ${{ steps.python.outputs.python-path }}
           PIPX_HOME: ${{ runner.temp }}/zizmor-pipx
           PIPX_SHARED_LIBS: ${{ runner.temp }}/zizmor-pipx/shared
           PIPX_BIN_DIR: ${{ runner.temp }}/zizmor-pipx/bin

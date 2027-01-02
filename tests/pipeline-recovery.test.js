@@ -82,9 +82,21 @@ it('keeps individual Actions updates and isolates pinned pipx storage', () => {
     (x) => x['package-ecosystem'] === 'github-actions'
   );
   assert.equal(actions.groups, undefined);
-  const step = parse(
-    read('.github/workflows/workflows.yml')
-  ).jobs.zizmor.steps.find((x) => x.run?.includes('pipx run zizmor==1.34.0'));
+  const workflow = parse(read('.github/workflows/workflows.yml'));
+  assert.equal(workflow.env.PYTHON_VERSION, '3.15.3');
+  for (const job of [workflow.jobs.shellcheck, workflow.jobs.zizmor]) {
+    const setup = job.steps.find(
+      (x) => x.uses === 'actions/setup-python@v7.1.0'
+    );
+    assert.equal(setup.with['python-version'], '${{ env.PYTHON_VERSION }}');
+  }
+  const step = workflow.jobs.zizmor.steps.find((x) =>
+    x.run?.includes('pipx run zizmor==1.34.0')
+  );
+  assert.equal(
+    step.env.PIPX_DEFAULT_PYTHON,
+    '${{ steps.python.outputs.python-path }}'
+  );
   for (const key of ['PIPX_HOME', 'PIPX_SHARED_LIBS', 'PIPX_BIN_DIR']) {
     assert.ok(step.env[key].startsWith('${{ runner.temp }}/'));
   }

@@ -36,6 +36,9 @@ Versions come from GitHub release tags, npm dist-tags, Node distribution metadat
 | Bun | 1.x | 1.5.0 |
 | Deno | 2.x | 2.9.10 |
 | Temurin | 21 | 25 LTS for Android Gradle |
+| [Python](https://www.python.org/downloads/release/python-3153/) for ShellCheck and pipx environments | runner default | 3.15.3 |
+| [Rust compiler](https://static.rust-lang.org/dist/channel-rust-stable.toml) for the gated example | runner default | 1.101.0 minimal profile |
+| [actions/setup-python](https://github.com/actions/setup-python/releases/tag/v7.1.0) | absent | 7.1.0 |
 | shellcheck-py | 0.11.0.1 | 0.12.0.1 |
 | zizmor | 1.30.1 | 1.34.0 |
 | Secretlint | 14.0.0 | 15.5.0 |
