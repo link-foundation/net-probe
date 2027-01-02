@@ -4,7 +4,7 @@ See which addresses your computer uses, what public services see, and where a pa
 
 ## Quick Start
 
-Use Node.js 24 and npm. From this checkout run `npm ci`, then `node bin/net-probe.js --offline`. To put both the CLI and the Python adapter on your machine, run `npm install --global .` from the checkout.
+Use Node.js 26 and npm. From this checkout run `npm ci`, then `node bin/net-probe.js --offline`. To put both the CLI and the Python adapter on your machine, run `npm install --global .` from the checkout.
 
 ```sh
 net-probe --offline

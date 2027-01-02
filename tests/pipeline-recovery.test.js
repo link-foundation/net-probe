@@ -84,7 +84,7 @@ it('keeps individual Actions updates and isolates pinned pipx storage', () => {
   assert.equal(actions.groups, undefined);
   const step = parse(
     read('.github/workflows/workflows.yml')
-  ).jobs.zizmor.steps.find((x) => x.run?.includes('pipx run zizmor==1.30.1'));
+  ).jobs.zizmor.steps.find((x) => x.run?.includes('pipx run zizmor==1.34.0'));
   for (const key of ['PIPX_HOME', 'PIPX_SHARED_LIBS', 'PIPX_BIN_DIR']) {
     assert.ok(step.env[key].startsWith('${{ runner.temp }}/'));
   }
@@ -169,7 +169,7 @@ itUnless(sandboxed, noPosixShell)(
         `#!/bin/sh
 set -eu
 mkdir -p "$PIPX_HOME" "$PIPX_SHARED_LIBS" "$PIPX_BIN_DIR"
-test "$2" = zizmor==1.30.1
+test "$2" = zizmor==1.34.0
 exit 13
 `,
         { mode: 0o755 }

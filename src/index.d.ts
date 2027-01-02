@@ -44,8 +44,7 @@ export interface Provider {
   }): Evidence | Promise<Evidence>;
 }
 export type Observation = { service: string } & (
-  | { data: Evidence }
-  | { error: string }
+  { data: Evidence } | { error: string }
 );
 type Choice<T> = { value: T; services: string[] };
 type Attributes = Omit<Evidence, 'ip'>;

@@ -5,7 +5,7 @@
   "dependencies": {
     "@actions/artifact": "6.3.1",
     "@actions/core": "3.0.1",
-    "@zip.js/zip.js": "2.24.0",
+    "@zip.js/zip.js": "2.39.0",
     "minimatch": "11.0.33"
   },
   "overrides": {
@@ -13,7 +13,7 @@
       "glob": "15.0.21"
     },
     "@actions/artifact": {
-      "unzip-stream": "0.3.4"
+      "unzip-stream": "0.4.0"
     },
     "minimatch@>=7 <=11.0.24": "$minimatch"
   }

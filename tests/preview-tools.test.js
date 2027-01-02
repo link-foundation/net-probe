@@ -95,7 +95,7 @@ describe('preview container environment', () => {
       const shim = join(directory, 'download.sh');
       writeFileSync(
         shim,
-        `curl() { printf 'invalid archive' > "\${@: -1}"; }\ntar() { echo 'unexpected extraction'; }\nexport -f curl tar\n${installer}`
+        `uname() { if [[ "$1" == -m ]]; then echo x86_64; else echo Linux; fi; }\ncurl() { printf 'invalid archive' > "\${@: -1}"; }\ntar() { echo 'unexpected extraction'; }\nexport -f curl tar\n${installer}`
       );
       const pathFile = join(directory, 'paths');
       writeFileSync(pathFile, '');
